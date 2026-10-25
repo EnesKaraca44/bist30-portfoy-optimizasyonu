@@ -4581,12 +4581,25 @@
                                 </div>
                             `;
                         }
+                        let returnBadge = '';
+                        if (summary.predicted_return !== null && summary.predicted_return !== undefined) {
+                            const ret = summary.predicted_return;
+                            const retColor = ret >= 0 ? 'var(--success)' : 'var(--danger)';
+                            const retSign = ret >= 0 ? '+' : '';
+                            returnBadge = `
+                                <div style="margin-top: 8px;">
+                                    <div style="font-size: 0.75em; color: var(--text-muted);">Tahmini Getiri (${summary.latest_date || 'Haftalık'})</div>
+                                    <div style="font-weight: 700; color: ${retColor};">${retSign}%${ret.toFixed(2)}</div>
+                                </div>
+                            `;
+                        }
                         html += `
                             <div class="metric-card" style="border: 1px solid var(--border-color);">
                                 <div style="display:flex; justify-content: space-between;">
                                     <strong>${ticker}</strong>
                                     <span style="font-size: 0.8em; color: var(--text-muted);">Haftalık</span>
                                 </div>
+                                ${returnBadge}
                                 ${probBadge}
                                 <div style="margin-top: 8px;">
                                     <div style="font-size: 0.75em; color: var(--text-muted);">Tahmin Başarısı</div>

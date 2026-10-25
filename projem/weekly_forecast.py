@@ -441,6 +441,8 @@ def run_weekly_forecast_job(use_lstm=False, force_refresh=False):
                 prob_pct = portfolio_forecast.get('probability_up', 0.5) * 100
                 print(f"[+] Portfoy tahmini kaydedildi: %{portfolio_forecast['predicted_return']*100:.2f} "
                       f"| VaR95=%{var_pct:.2f} | P(yukselis)=%{prob_pct:.0f}")
+            else:
+                print("[-] Portfoy tahmini hesaplanamadi (calculate_portfolio_forecast None dondurdu).")
         except Exception as e:
             print(f"[!] Portfoy tahmini kaydedilemedi: {e}")
 

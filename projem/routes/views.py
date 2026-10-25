@@ -928,7 +928,7 @@ def register_routes(app):
 
             conn_check = sqlite3.connect(DB_NAME)
             c = conn_check.cursor()
-            c.execute("SELECT DISTINCT ticker FROM tahminler WHERE gerceklesen_getiri IS NULL")
+            c.execute("SELECT DISTINCT ticker FROM tahminler WHERE gerceklesen_getiri IS NULL AND tahmin_horizon > 0 AND DATE(tahmin_tarihi) <= date('now', '-5 days')")
             pending_tickers = [row[0] for row in c.fetchall()]
             conn_check.close()
         
@@ -970,18 +970,31 @@ def register_routes(app):
                 portfolio_count = c_pro.fetchone()[0]
                 conn_pro.close()
             
-                if forecast_count > 0 and portfolio_count == 0:
-                    print(f"[Auto-Portfolio] Hisse tahminleri var ({forecast_count}) ama portföy yok. Oluşturuluyor...")
+                if forecast_count >= 5 and portfolio_count == 0:
+                    print(f"[Auto-Portfolio] Hisse tahminleri var ({forecast_count}) ama portföy yok. DB'den hesaplanıyor...")
+                    c_pro.execute("""
+                        SELECT ticker, tahmini_getiri, yukselis_olasiligi 
+                        FROM tahminler 
+                        WHERE tahmin_tarihi >= ?
+                        ORDER BY tahmin_tarihi DESC
+                    """, (start_of_week,))
+                    f_rows = c_pro.fetchall()
+                    conn_pro.close()
+
+                    forecasts_dict = {}
+                    for r in f_rows:
+                        if r[0] not in forecasts_dict and r[1] is not None:
+                            forecasts_dict[r[0]] = {
+                                'return': float(r[1]),
+                                'risk': 0.05,
+                                'prob_up': float(r[2]) if r[2] is not None else 0.5
+                            }
                 
-                    # Tahminleri çek
-                    forecasts = weekly_forecast.forecast_weekly_returns()
-                
-                    if forecasts:
-                        # Portföyü hesapla
+                    if len(forecasts_dict) >= 5:
                         portfolio_forecast = calculate_portfolio_forecast(
                             datetime.now(), 
                             horizon_days=5, 
-                            forecasts_dict=forecasts
+                            forecasts_dict=forecasts_dict
                         )
                     
                         if portfolio_forecast:
@@ -995,6 +1008,8 @@ def register_routes(app):
                                 probability_up=portfolio_forecast.get('probability_up'),
                             )
                             print(f"[Auto-Portfolio] BAŞARILI: Portföy tahmini karneye eklendi. Getiri: %{portfolio_forecast['predicted_return']*100:.2f}")
+                else:
+                    conn_pro.close()
             except Exception as e:
                 print(f"[Auto-Portfolio] HATA: {e}")
                 # Ana akışı bozma
@@ -1057,12 +1072,24 @@ def register_routes(app):
                     if prob_val is not None and pd.notna(prob_val):
                         latest_prob = round(float(prob_val) * 100, 1)
 
+                latest_return = None
+                latest_date = None
+                if not ticker_all.empty:
+                    ret_val = ticker_all.iloc[0].get('tahmini_getiri')
+                    if ret_val is not None and pd.notna(ret_val):
+                        latest_return = round(float(ret_val) * 100, 2)
+                    date_val = ticker_all.iloc[0].get('tahmin_tarihi')
+                    if date_val is not None and pd.notna(date_val):
+                        latest_date = str(date_val)[:10]
+
                 summary[ticker] = {
                     'total_forecasts': int(toplam_sayisi),
                     'success_rate': round(basari_orani, 1),
                     'correct_predictions': int(dogru_sayisi),
                     'avg_error': round(ortalama_hata, 2),
-                    'probability_up': latest_prob
+                    'probability_up': latest_prob,
+                    'predicted_return': latest_return,
+                    'latest_date': latest_date
                 }
             
                 # Detaylı tahminler (son 3 tahmin, en yeni önce)

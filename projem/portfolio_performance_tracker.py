@@ -172,7 +172,9 @@ def calculate_portfolio_forecast(forecast_date, horizon_days=5, forecasts_dict=N
         
         # NaN kontrolü
         corr_matrix = corr_matrix.fillna(0)  # NaN'ları 0'la doldur (korelasyon yok)
-        np.fill_diagonal(corr_matrix.values, 1.0)  # Diagonali 1 yap
+        corr_values = corr_matrix.to_numpy(copy=True)
+        np.fill_diagonal(corr_values, 1.0)  # Diagonali 1 yap
+        corr_matrix = pd.DataFrame(corr_values, index=valid_tickers, columns=valid_tickers)
         
         # GARCH riskleri ile kovaryans
         D = np.diag([risk_dict[t] for t in valid_tickers])
@@ -236,8 +238,9 @@ def calculate_portfolio_forecast(forecast_date, horizon_days=5, forecasts_dict=N
         }
         
     except Exception as e:
-        if DEBUG:
-            print(f"Portföy tahmin hatası: {e}")
+        print(f"[-] Portföy tahmin hatası: {e}")
+        import traceback
+        traceback.print_exc()
         return None
 
 def calculate_portfolio_actual(forecast_date, horizon_days, weights_dict):
