@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "updated_at": "2026-12-22T11:05:37+00:00",
+  "last_job": "seed",
+  "weekly_forecast_date": "2026-10-25",
+  "monthly_updated_at": "2026-09-06T23:50:19+03:00",
+  "counts": {
+    "tahminler": 964,
+    "portfoy_performans": 24,
+    "beklenen_getiriler": 120
+  },
+  "db_sha256": "a92aabd7633655c99c1dd23b748773d5ef220ca167e4eceb24bc70bf49ce56ac",
+  "run_url": null
+}
