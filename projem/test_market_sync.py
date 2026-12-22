@@ -346,6 +346,44 @@ class TestRejections(MarketSyncTestBase):
         self.assertEqual(res["status"], market_sync.STATUS_ERROR)
         self.assertIn("ulaşılamadı", res["message"])
 
+    def test_db_download_retries_transient_errors(self):
+        import requests
+
+        self.publish(weekly_date="2026-12-18")
+        real_get = self.server.get
+        failures = {"left": 2}
+
+        def flaky(url, **kwargs):
+            if url.endswith("/" + market_sync.DB_FILE) and failures["left"] > 0:
+                failures["left"] -= 1
+                raise requests.ConnectionError("baglanti koptu")
+            return real_get(url, **kwargs)
+
+        with mock.patch.object(market_sync.requests, "get", side_effect=flaky):
+            res = market_sync.sync_market_data()
+        self.assertTrue(res["ok"], res)
+        self.assertEqual(failures["left"], 0)
+        self.assertEqual(self.count("tahminler"), 3)
+
+    def test_db_download_gives_up_after_retries(self):
+        import requests
+
+        self.publish(weekly_date="2026-12-18")
+        real_get = self.server.get
+        attempts = {"n": 0}
+
+        def always_fail(url, **kwargs):
+            if url.endswith("/" + market_sync.DB_FILE):
+                attempts["n"] += 1
+                raise requests.ConnectionError("baglanti koptu")
+            return real_get(url, **kwargs)
+
+        with mock.patch.object(market_sync.requests, "get", side_effect=always_fail):
+            res = market_sync.sync_market_data()
+        self.assertEqual(res["status"], market_sync.STATUS_ERROR)
+        self.assertEqual(attempts["n"], 3)
+        self.assertEqual(self.count("tahminler"), 0)
+
     def test_unexpected_exception_never_raises(self):
         self.publish()
         with mock.patch.object(market_data, "merge_market_db", side_effect=RuntimeError("boom")):

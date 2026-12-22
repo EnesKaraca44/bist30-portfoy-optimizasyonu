@@ -43,6 +43,7 @@ RUN_NETWORK_TESTS = os.environ.get("RUN_NETWORK_TESTS") == "1"
 # GitHub Actions tahmin verisi senkronizasyon zamanlayıcısı (market_sync.py) testlerde
 # varsayılan olarak KAPALI: app import edilince arka planda ağa çıkan thread başlamasın.
 os.environ.setdefault("MARKET_SYNC_ENABLED", "0")
+os.environ.setdefault("MARKET_SYNC_RETRY_DELAY", "0")  # testlerde yeniden deneme beklemesi yok
 
 
 def _norm(path):

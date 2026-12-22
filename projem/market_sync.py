@@ -364,7 +364,24 @@ def _validate_status(data):
     return data
 
 
-def _download_db(dest_path):
+def _download_db(dest_path, attempts=3):
+    """Geçici ağ hatalarında birkaç kez yeniden dener (raw.githubusercontent bağlantıyı ara sıra koparır)."""
+    try:
+        delay = float(os.environ.get("MARKET_SYNC_RETRY_DELAY", "2"))
+    except ValueError:
+        delay = 2.0
+    for attempt in range(1, attempts + 1):
+        try:
+            return _download_db_once(dest_path)
+        except SyncError as exc:
+            retryable = isinstance(exc.__cause__, requests.RequestException)
+            if not retryable or attempt == attempts:
+                raise
+            logger.warning("İndirme denemesi %s/%s başarısız (%s); yeniden denenecek.", attempt, attempts, exc)
+            time.sleep(delay * attempt)
+
+
+def _download_db_once(dest_path):
     """tahmin_verisi.db'yi akışla indirir; (bayt, sha256hex) döndürür. Sınır aşılırsa SyncError."""
     url = f"{base_url()}/{DB_FILE}"
     limit = max_bytes()
