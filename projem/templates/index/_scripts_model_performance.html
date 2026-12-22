@@ -1,0 +1,91 @@
+        // MODEL PERFORMANSI FONKSİYONLARI
+        async function loadPerformanceMetrics() {
+            const ticker = document.getElementById('performanceTickerSelect').value;
+            const resultDiv = document.getElementById('performanceResults');
+            const contentDiv = document.getElementById('performanceContent');
+            resultDiv.style.display = 'none';
+            showLoader(true, "📊 Performans metrikleri yükleniyor...");
+
+            try {
+                const url = ticker ? `/get_performance?ticker=${ticker}` : '/get_performance';
+                const response = await fetch(url);
+                const data = await response.json();
+                showLoader(false);
+
+                if (data.error) {
+                    throw new Error(data.error);
+                }
+
+                let html = '';
+                if (ticker) {
+                    // Tek hisse
+                    const m = data.metrics;
+                    if (m.valid_forecasts > 0) {
+                        html = `
+                            <h3 style="margin-bottom: 15px;">${data.ticker} - Performans Metrikleri</h3>
+                            <table class="comparisonTable">
+                                <tr><td><strong>MAE (Mean Absolute Error)</strong></td><td>${(m.mae * 100).toFixed(4)}%</td></tr>
+                                <tr><td><strong>RMSE (Root Mean Squared Error)</strong></td><td>${(m.rmse * 100).toFixed(4)}%</td></tr>
+                                <tr><td><strong>Direction Accuracy</strong></td><td>${(m.accuracy * 100).toFixed(2)}%</td></tr>
+                                <tr><td><strong>Geçerli Tahmin</strong></td><td>${m.valid_forecasts}/${m.total_forecasts}</td></tr>
+                            </table>
+                        `;
+                    } else {
+                        html = `<p style="color: #888;">Henüz geçerli tahmin yok (horizon dolmamış).</p>`;
+                    }
+                } else {
+                    // Tüm hisseler
+                    html = '<h3 style="margin-bottom: 15px;">Tüm Hisseler - Performans Özeti</h3>';
+                    if (data.total_tickers > 0) {
+                        html += '<table class="comparisonTable"><thead><tr><th>Hisse</th><th>MAE</th><th>RMSE</th><th>Accuracy</th><th>Geçerli Tahmin</th></tr></thead><tbody>';
+                        for (const [t, m] of Object.entries(data.all_tickers)) {
+                            html += `<tr>
+                                <td><strong>${t}</strong></td>
+                                <td>${(m.mae * 100).toFixed(4)}%</td>
+                                <td>${(m.rmse * 100).toFixed(4)}%</td>
+                                <td>${(m.accuracy * 100).toFixed(2)}%</td>
+                                <td>${m.valid_forecasts}/${m.total_forecasts}</td>
+                            </tr>`;
+                        }
+                        html += '</tbody></table>';
+                    } else {
+                        html += '<p style="color: #888;">Henüz performans verisi yok.</p>';
+                    }
+                }
+
+                contentDiv.innerHTML = html;
+                resultDiv.style.display = 'block';
+            } catch (error) {
+                showLoader(false);
+                handleApiError(error);
+            }
+        }
+
+        async function updatePerformance() {
+            showLoader(true, "🔄 Gerçekleşen getiriler güncelleniyor...");
+            const ticker = document.getElementById('performanceTickerSelect').value;
+
+            try {
+                const body = ticker ? { ticker: ticker, horizon_days: 5, lookback_days: 30 }
+                    : { horizon_days: 5, lookback_days: 30 };
+                const response = await fetch('/update_performance', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+                const data = await response.json();
+                showLoader(false);
+
+                if (data.error) {
+                    throw new Error(data.error);
+                }
+
+                alert(data.message || `✅ ${data.updated_forecasts || data.total_updated} tahmin güncellendi.`);
+
+                // Metrikleri yeniden yükle
+                loadPerformanceMetrics();
+            } catch (error) {
+                showLoader(false);
+                handleApiError(error);
+            }
+        }

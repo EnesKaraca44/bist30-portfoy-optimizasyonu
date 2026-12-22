@@ -1,0 +1,94 @@
+            <!-- SECTION: IPO PREDICTOR -->
+            <div id="tab-ipo" class="dashboard-section ipo-page">
+                <div class="ipo-page-header">
+                    <h2>Halka Arz Tavan Analizi</h2>
+                    <p>Yaklaşan halka arzlar için geçmiş BIST verilerine dayalı tahmini tavan süresi. Sonuçlar senaryo analizidir; yatırım tavsiyesi değildir.</p>
+                </div>
+
+                <div id="ipoBacktestBox" class="ipo-trust-panel">
+                    <span style="color: var(--text-muted);">Model bilgisi yükleniyor...</span>
+                </div>
+
+                <div id="ipoUserTasksBox" style="display: none;"></div>
+
+                <div class="ipo-workspace">
+                    <div class="ipo-sidebar">
+                        <div class="ipo-panel">
+                            <h3 class="ipo-panel-title">Yaklaşan Halka Arzlar</h3>
+                            <div id="ipoUpcomingList" class="ipo-list">
+                                <p style="color: var(--text-muted); font-size: 0.88em;">Liste yükleniyor...</p>
+                            </div>
+                        </div>
+
+                        <div class="ipo-panel">
+                            <h3 class="ipo-panel-title">Parametreler</h3>
+                            <input type="hidden" id="ipoSelectedId" value="">
+
+                            <div class="ipo-form-group">
+                                <label class="ipo-form-label">Halka Arz Büyüklüğü (Milyar TL)</label>
+                                <input type="number" id="ipoSize" class="ipo-form-input" step="0.001" min="0" placeholder="Örn: 3,7" oninput="updateIpoSizeHint()">
+                                <p id="ipoSizeHint" class="ipo-form-hint">Örn: 3,7 milyar TL · 0,805 = 805 milyon TL</p>
+                            </div>
+
+                            <div class="ipo-form-row">
+                                <div>
+                                    <label class="ipo-form-label">Kurumsal Oranı (%)</label>
+                                    <input type="number" id="ipoInstRatio" class="ipo-form-input" placeholder="Örn: 15">
+                                </div>
+                                <div>
+                                    <label class="ipo-form-label">İskonto (%)</label>
+                                    <input type="number" id="ipoDiscount" class="ipo-form-input" placeholder="Örn: 20">
+                                </div>
+                            </div>
+
+                            <div class="ipo-form-group">
+                                <label class="ipo-form-label">Sektör</label>
+                                <select id="ipoSector" class="ipo-form-input">
+                                    <option value="">— Seçin (opsiyonel) —</option>
+                                    <option value="Perakende">Perakende</option>
+                                    <option value="Enerji">Enerji</option>
+                                    <option value="Finans">Finans</option>
+                                    <option value="Teknoloji">Teknoloji</option>
+                                    <option value="Sanayi">Sanayi</option>
+                                    <option value="Gıda">Gıda</option>
+                                    <option value="İnşaat">İnşaat</option>
+                                    <option value="Sağlık">Sağlık</option>
+                                    <option value="Diğer">Diğer</option>
+                                </select>
+                            </div>
+
+                            <button onclick="predictIpo()" class="ipo-calc-btn hero-btn hero-btn-primary">
+                                Tavan Süresini Hesapla
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="ipoResultPanel" class="ipo-result-panel">
+                        <div id="ipoResultPlaceholder" class="ipo-result-placeholder">
+                            <div class="ipo-result-placeholder-icon">📊</div>
+                            <p>Yaklaşan bir halka arz seçin veya parametreleri girerek <strong>tahmini tavan süresini</strong> görün.</p>
+                        </div>
+                        <div id="ipoResultContent" style="display: none;">
+                            <div id="ipoResultHeader" style="margin-bottom: 20px;"></div>
+                            <div style="text-align: center; margin-bottom: 20px;">
+                                <div style="font-size: 0.8em; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px;">Tahmini Tavan Süresi</div>
+                                <div id="ipoResultDays" style="font-size: 2.4em; font-weight: 800; color: var(--accent-primary);">—</div>
+                                <div id="ipoResultStrengthLabel" style="font-size: 0.95em; color: var(--text-secondary); margin-top: 6px;"></div>
+                            </div>
+                            <div style="margin-bottom: 16px;">
+                                <div style="display: flex; justify-content: space-between; font-size: 0.85em; color: var(--text-muted); margin-bottom: 6px;">
+                                    <span>Tavan gücü</span>
+                                    <span id="ipoStrengthVal">0/100</span>
+                                </div>
+                                <div style="height: 10px; background: var(--bg-secondary); border-radius: 999px; overflow: hidden;">
+                                    <div id="ipoStrengthBar" style="height: 100%; width: 0%; background: linear-gradient(90deg, #0ea5e9, #10b981); border-radius: 999px; transition: width 0.4s;"></div>
+                                </div>
+                            </div>
+                            <div id="ipoConfidenceBox" style="padding: 12px 14px; border-radius: 10px; background: rgba(14,165,233,0.08); border: 1px solid rgba(14,165,233,0.2); font-size: 0.88em; margin-bottom: 16px;"></div>
+                            <div id="ipoSimilarSection" style="margin-bottom: 16px;"></div>
+                            <div id="ipoFactorsSection" style="margin-bottom: 16px;"></div>
+                            <p id="ipoDisclaimer" style="font-size: 0.78em; color: var(--text-muted); line-height: 1.45; margin: 0; padding-top: 12px; border-top: 1px solid var(--border-color);"></p>
+                        </div>
+                    </div>
+                </div>
+            </div>

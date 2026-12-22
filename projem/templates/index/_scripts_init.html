@@ -1,0 +1,25 @@
+        // === DISCLAIMER MODAL ===
+        function checkDisclaimer() {
+            const accepted = localStorage.getItem('disclaimerAccepted');
+            if (accepted === 'true') {
+                document.getElementById('disclaimerModal').style.display = 'none';
+            }
+        }
+
+        function acceptDisclaimer() {
+            localStorage.setItem('disclaimerAccepted', 'true');
+            document.getElementById('disclaimerModal').style.display = 'none';
+        }
+
+        // Sayfa yüklendiğinde disclaimer kontrolü ve portföyleri yükle
+        window.onload = function () {
+            checkDisclaimer();
+            loadSavedPortfolios();
+            loadBistLiveTicker();
+            loadCrashRadar();
+            loadMacroDashboard();
+            loadActiveIpos();
+            loadIpoBacktest();
+            loadIpoUserTasks();
+            setInterval(loadBistLiveTicker, 60000);
+        };

@@ -1,11 +1,15 @@
 import logging
+import sqlite3
+from pathlib import Path
 
 from flask import Flask, request, jsonify, redirect, url_for, flash
 from flask_login import LoginManager
 
 from config import DB_PATH, SECRET_KEY, FLASK_DEBUG
+from logging_config import configure_logging
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
+# Konsol + logs/app.log (dönen dosya, UTF-8). Ayarlar: LOG_LEVEL, LOG_DIR, LOG_MAX_BYTES, LOG_BACKUP_COUNT
+configure_logging()
 logger = logging.getLogger(__name__)
 
 # --- 1. Flask Uygulaması, DB ve BIST 30 Listesi ---
@@ -19,8 +23,32 @@ app.config.update(
 )
 
 # CSRF koruması + Jinja csrf_token() yardımcısı
-from security import init_security, wants_json_response
+from security import init_security, wants_json_response, apply_deployment_config
 init_security(app)
+# Reverse proxy (TRUST_PROXY=n -> ProxyFix) ve HTTPS çerezleri (SESSION_COOKIE_SECURE=1)
+apply_deployment_config(app)
+
+
+def _db_ping():
+    """Veritabanı erişilebilir mi? (salt-okunur bağlantı; dosya yoksa oluşturmaz)"""
+    try:
+        conn = sqlite3.connect(Path(DB_PATH).resolve().as_uri() + "?mode=ro", uri=True, timeout=2)
+        try:
+            conn.execute("SELECT count(*) FROM sqlite_master").fetchone()
+        finally:
+            conn.close()
+        return True
+    except sqlite3.Error as exc:
+        logger.warning("Saglik kontrolu: veritabanina erisilemedi: %s", exc)
+        return False
+
+
+@app.route('/healthz', methods=['GET'])
+def healthz():
+    """Hafif sağlık kontrolü (Docker HEALTHCHECK, yük dengeleyici, izleme)."""
+    if _db_ping():
+        return jsonify({"status": "ok", "db": "ok"}), 200, {"Cache-Control": "no-store"}
+    return jsonify({"status": "error", "db": "unavailable"}), 503, {"Cache-Control": "no-store"}
 
 
 @app.errorhandler(500)
@@ -80,7 +108,7 @@ threading.Thread(target=_startup_backfill, daemon=True).start()
 
 @login_manager.user_loader
 def load_user(user_id):
-    return User.get_by_id(int(user_id))
+    return User.get_by_session_id(user_id)
 
 DB_NAME = DB_PATH
 
@@ -89,5 +117,7 @@ from routes import register_all
 register_all(app)
 
 # --- 6. Sunucuyu Çalıştırma ---
+# Geliştirme: `python app.py` (Flask geliştirme sunucusu).
+# Üretim: `python wsgi.py` (waitress) — bkz. DEPLOY.md
 if __name__ == '__main__':
     app.run(debug=FLASK_DEBUG, use_reloader=False)

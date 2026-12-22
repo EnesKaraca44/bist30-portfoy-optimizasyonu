@@ -1,0 +1,159 @@
+        <!-- SIDEBAR -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <div class="sidebar-brand-mark">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
+                        <polyline points="16 7 22 7 22 13"></polyline>
+                    </svg>
+                </div>
+                <div class="sidebar-brand-text">
+                    <span class="sidebar-brand-name">PortföyOptim</span>
+                    <span class="sidebar-brand-tag">Yatırım Platformu</span>
+                </div>
+            </div>
+
+            <div class="sidebar-market-strip">
+                <span class="sidebar-market-dot"></span>
+                <span>BIST · Piyasa Açık</span>
+            </div>
+
+            <nav class="sidebar-nav">
+                <a href="/leaderboard" class="nav-item">
+                    <span class="nav-icon">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path>
+                            <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path>
+                            <path d="M4 22h16"></path>
+                            <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20 7 22"></path>
+                            <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20 17 22"></path>
+                            <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path>
+                        </svg>
+                    </span>
+                    <span class="nav-text">Liderlik Tablosu</span>
+                </a>
+
+                <div class="nav-group">
+                    <div class="nav-label">Portföy Analizi</div>
+                    <a href="javascript:void(0)" class="nav-item active" onclick="switchTab('overview', this)">
+                        <span class="nav-icon">
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                                <polyline points="9 22 9 12 15 12 15 22"></polyline>
+                            </svg>
+                        </span>
+                        <span class="nav-text">Ana Sayfa</span>
+                    </a>
+                    <a href="javascript:void(0)" class="nav-item" onclick="switchTab('analysis', this)">
+                        <span class="nav-icon">
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <line x1="12" y1="20" x2="12" y2="10"></line>
+                                <line x1="18" y1="20" x2="18" y2="4"></line>
+                                <line x1="6" y1="20" x2="6" y2="16"></line>
+                            </svg>
+                        </span>
+                        <span class="nav-text">Portföy Robotu</span>
+                    </a>
+                    <a href="javascript:void(0)" class="nav-item" onclick="switchTab('performance', this)">
+                        <span class="nav-icon">
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M3 3v18h18"></path>
+                                <path d="m19 9-5 5-4-4-3 3"></path>
+                            </svg>
+                        </span>
+                        <span class="nav-text">Başarı Karnesi</span>
+                    </a>
+                </div>
+
+                <div class="nav-group">
+                    <div class="nav-label">AI & Tahminler</div>
+                    <a href="javascript:void(0)" class="nav-item" onclick="switchTab('intelligence', this)">
+                        <span class="nav-icon">
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M12 2a4 4 0 0 0-4 4c0 1.5.8 2.8 2 3.5V11h4V9.5c1.2-.7 2-2 2-3.5a4 4 0 0 0-4-4z"></path>
+                                <path d="M9 18h6"></path>
+                                <path d="M10 22h4"></path>
+                                <path d="M8 14h8v4H8z"></path>
+                            </svg>
+                        </span>
+                        <span class="nav-text">Yapay Zeka Tahminleri</span>
+                    </a>
+                    <a href="javascript:void(0)" class="nav-item" onclick="switchTab('weekly', this)">
+                        <span class="nav-icon">
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                                <line x1="16" y1="2" x2="16" y2="6"></line>
+                                <line x1="8" y1="2" x2="8" y2="6"></line>
+                                <line x1="3" y1="10" x2="21" y2="10"></line>
+                            </svg>
+                        </span>
+                        <span class="nav-text">Haftalık Bülten</span>
+                    </a>
+                    <a href="javascript:void(0)" class="nav-item" onclick="switchTab('ipo', this)">
+                        <span class="nav-icon">
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M3 21h18"></path>
+                                <path d="M7 16l4-6 4 3 5-8"></path>
+                                <path d="M17 8V3h5v5"></path>
+                            </svg>
+                        </span>
+                        <span class="nav-text">Halka Arz Tavan Analizi</span>
+                    </a>
+                </div>
+
+                {% if user.is_authenticated %}
+                <div class="nav-group">
+                    <div class="nav-label">Hesap</div>
+                    <a href="javascript:void(0)" class="nav-item" onclick="switchTab('profile', this)">
+                        <span class="nav-icon">
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                                <circle cx="12" cy="7" r="4"></circle>
+                            </svg>
+                        </span>
+                        <span class="nav-text">Profil</span>
+                    </a>
+                    {% if not user.is_premium and not user.is_admin %}
+                    <a href="/abonelik" class="nav-item nav-item-premium">
+                        <span class="nav-icon">
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+                            </svg>
+                        </span>
+                        <span class="nav-text">Premium'a Geç</span>
+                    </a>
+                    {% endif %}
+                </div>
+                {% else %}
+                <div class="nav-group">
+                    <a href="/abonelik" class="nav-item nav-item-premium">
+                        <span class="nav-icon">
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+                            </svg>
+                        </span>
+                        <span class="nav-text">Premium</span>
+                    </a>
+                </div>
+                {% endif %}
+            </nav>
+
+            <div class="sidebar-footer">
+                {% if user.is_authenticated %}
+                <div class="sidebar-profile-card">
+                    <div class="sidebar-profile-avatar">{{ user.email[0]|upper if user.email else 'U' }}</div>
+                    <div class="sidebar-profile-info">
+                        <div class="sidebar-profile-email">{{ user.email }}</div>
+                        {% if user.is_admin %}
+                        <span class="admin-badge">Admin</span>
+                        {% elif user.is_premium %}
+                        <span class="premium-badge">Premium</span>
+                        {% else %}
+                        <span class="free-badge">Ücretsiz</span>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endif %}
+                <div class="sidebar-version">v2.4.0 · © 2024 PortföyOptim</div>
+            </div>
+        </aside>

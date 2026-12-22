@@ -21,8 +21,8 @@ sns.set_palette("husl")
 
 # LSTM modülünü yükle (opsiyonel)
 try:
-    from lstm_forecast import forecast_lstm, ensemble_forecast
-    LSTM_AVAILABLE = True
+    # TensorFlow yoksa lstm_forecast yine import edilir; gercek durum LSTM_AVAILABLE'dadir.
+    from lstm_forecast import forecast_lstm, ensemble_forecast, LSTM_AVAILABLE
 except:
     LSTM_AVAILABLE = False
     print("[!] LSTM modulu yuklenemedi, sadece ARIMA kullanilacak")

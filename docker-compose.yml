@@ -1,0 +1,55 @@
+# BIST30 Portföy — Docker Compose
+#
+#   docker compose up -d --build                 # web uygulaması (http://localhost:8000)
+#   WITH_TF=1 docker compose build               # TensorFlow'lu imaj (LSTM)
+#   docker compose run --rm weekly-forecast      # haftalık tahmin işi (yedek + tahmin), elle
+#   docker compose run --rm backup               # yalnızca veritabanı yedeği
+#
+# Haftalık işi zamanlamak için sunucunun crontab'ına (her Cuma 19:30):
+#   30 19 * * 5 cd /opt/bist30 && docker compose run --rm weekly-forecast >> /var/log/bist30-weekly.log 2>&1
+#
+# Gizli bilgiler projem/.env dosyasından okunur (SECRET_KEY, EVDS_API_KEY, SMTP_* ...);
+# ayrıntılar için projem/DEPLOY.md.
+
+x-app-common: &app-common
+  image: bist30-mpt:latest
+  env_file:
+    - path: projem/.env
+      required: false
+  volumes:
+    - mpt_data:/data
+
+services:
+  app:
+    <<: *app-common
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        WITH_TF: "${WITH_TF:-0}"
+    ports:
+      # Doğrudan internete açmayın; önüne HTTPS sonlandıran bir reverse proxy koyun
+      # ve TRUST_PROXY=1, SESSION_COOKIE_SECURE=1 ayarlayın.
+      - "${APP_PORT:-8000}:8000"
+    restart: unless-stopped
+
+  # Haftalık tahmin işi — yalnızca elle / cron ile çalıştırılır (profile: jobs)
+  weekly-forecast:
+    <<: *app-common
+    profiles: ["jobs"]
+    command: ["/bin/sh", "/app/projem/run_weekly_forecast.sh"]
+    healthcheck:
+      disable: true
+    restart: "no"
+
+  # Tek seferlik veritabanı yedeği (/data/backups)
+  backup:
+    <<: *app-common
+    profiles: ["jobs"]
+    command: ["python", "scripts/backup_db.py"]
+    healthcheck:
+      disable: true
+    restart: "no"
+
+volumes:
+  mpt_data:

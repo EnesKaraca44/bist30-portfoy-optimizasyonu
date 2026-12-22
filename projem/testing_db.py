@@ -25,6 +25,7 @@ Yaptıkları (idempotent; birden çok kez import edilmesi sorun değildir):
 """
 import atexit
 import os
+import re
 import shutil
 import sqlite3
 import sys
@@ -241,7 +242,15 @@ def _guarded_connect(database, *args, **kwargs):
     if isinstance(target, str) and target and target != ":memory:":
         path = target
         if path.startswith("file:"):
-            path = path[5:].split("?", 1)[0]
+            # file:relative, file:/abs, file:///C:/abs, file://localhost/abs ve %-kodlu yollar
+            from urllib.parse import unquote
+            path = unquote(path[5:].split("?", 1)[0].split("#", 1)[0])
+            if path.startswith("//"):
+                path = path[2:]
+                if path.lower().startswith("localhost/"):
+                    path = path[len("localhost"):]
+            if re.match(r"^/+[A-Za-z]:[/\\]", path):
+                path = path.lstrip("/")
         if path and path != ":memory:" and is_protected_path(path):
             BLOCKED_DB_ATTEMPTS.append(path)
             raise RealDatabaseAccessError(
@@ -389,7 +398,7 @@ def login_test_user(client, email="test-kullanici@example.com", password="test-p
     if user is None:
         raise RuntimeError(f"Test kullanicisi olusturulamadi: {email}")
     with client.session_transaction() as sess:
-        sess["_user_id"] = str(user.id)
+        sess["_user_id"] = user.get_id()
         sess["_fresh"] = True
     return user
 

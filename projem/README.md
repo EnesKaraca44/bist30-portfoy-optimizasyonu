@@ -1,8 +1,12 @@
 # 🤖 BIST 30 Portföy Optimizasyonu - ML Destekli Yatırım Sistemi
 
+> Bu dosya `projem/` (uygulama kaynak kodu) için geliştirici odaklı özettir.
+> Genel bakış, API listesi ve veritabanı tabloları için depo kökündeki
+> [`README.md`](../README.md), üretim kurulumu için [`DEPLOY.md`](DEPLOY.md) dosyasına bakın.
+
 ## 📋 Proje Özeti
 
-Bu proje, Modern Portföy Teorisi (MPT) ile yapay zeka/derin öğrenme modellerini birleştirerek BIST 30 hisseleri için optimal portföy önerileri sunan bir web uygulamasıdır.
+Bu proje, Modern Portföy Teorisi (MPT) ile yapay zeka/derin öğrenme modellerini birleştirerek BIST 30 hisseleri için optimal portföy önerileri sunan bir web uygulamasıdır (arayüz adı: **PortföyOptim**).
 
 ### 🎯 Ana Amaç
 
@@ -23,59 +27,56 @@ Geleneksel portföy optimizasyon yöntemlerini makine öğrenmesi modelleriyle g
 | **Max Drawdown** | -7.99% | - | - |
 | **Volatilite** | 5.71% | 4.54% | +1.17% |
 
-**SONUÇ:** ML modeli, BIST 30 endeksini **%13.93** oranında geride bırakmıştır! 🚀
+Canlı (haftalık) tahmin başarısı uygulamadaki **Başarı Karnesi** sekmesinde ve `/portfolio_performance`, `/forecast_summary` sayfalarında güncel olarak izlenir.
 
 ---
 
 ## 🛠️ Teknolojiler
 
 ### Backend
-- **Python 3.10+**
-- **Flask** - Web framework
-- **SQLite** - Veritabanı
+- **Python 3.11**
+- **Flask** (+ Flask-Login, Flask-Bcrypt) — web framework, oturum ve şifre özetleme
+- **waitress** — üretim WSGI sunucusu (`python wsgi.py`)
+- **SQLite** — veritabanı (WAL modu, çevrimiçi yedekleme)
 
 ### Makine Öğrenmesi & İstatistik
-- **pmdarima** - ARIMA modeli
-- **TensorFlow/Keras** - LSTM deep learning
-- **arch** - GARCH volatilite modeli
-- **scikit-learn** - Feature engineering
+- **pmdarima / statsmodels** — ARIMA
+- **TensorFlow/Keras** — LSTM (opsiyonel; kurulu değilse ARIMA+BL kullanılır)
+- **arch** — GARCH volatilite modeli
+- **scikit-learn** — ölçekleme / feature engineering
 
-### Veri İşleme
-- **pandas** - Veri manipülasyonu
-- **numpy** - Sayısal hesaplamalar
-- **yfinance** - Finansal veri çekme
-
-### Görselleştirme
-- **Plotly** - İnteraktif grafikler
-- **HTML/CSS/JavaScript** - Frontend
+### Veri İşleme ve Görselleştirme
+- **pandas**, **numpy**, **scipy**
+- **yfinance** — finansal veri
+- **Plotly** — interaktif grafikler; **matplotlib/seaborn** — yalnızca `backtest.py` grafikleri
 
 ---
 
-## 📦 Kurulum
+## 📦 Kurulum ve Çalıştırma
 
-### 1. Gereksinimler
-
-```bash
-pip install flask pandas numpy yfinance pmdarima arch tensorflow scikit-learn plotly
-```
-
-### 2. Veritabanı ve Model Hazırlığı
+Tüm komutlar bu klasörden (`projem/`) çalıştırılır.
 
 ```bash
-# 1. ML modellerini eğit ve tahminleri oluştur
-python batch_job.py
+pip install -r requirements.txt
 
-# 2. Haftalık tahminleri oluştur (isteğe bağlı)
-python weekly_forecast.py
-```
+# Ortam değişkenleri (opsiyonel; üretimde SECRET_KEY zorunlu)
+cp .env.example .env          # Windows: copy .env.example .env
 
-### 3. Web Uygulamasını Başlat
+# Tahmin verilerini üret
+python batch_job.py           # uzun vade (1/3/6/12 ay) — web arayüzü için gerekli
+python weekly_forecast.py     # haftalık tahmin (isteğe bağlı)
 
-```bash
+# Geliştirme sunucusu -> http://127.0.0.1:5000
 python app.py
+
+# Üretim sunucusu (waitress) -> http://127.0.0.1:8000 (HOST/PORT ile değişir)
+python wsgi.py
 ```
 
-Uygulama `http://127.0.0.1:5000` adresinde çalışacaktır.
+Docker (depo kökünden): `docker compose up -d --build` → http://localhost:8000.
+Ayrıntılar (Windows hizmeti, systemd, reverse proxy, HTTPS, yedek/geri yükleme): [`DEPLOY.md`](DEPLOY.md).
+
+Ortam değişkenlerinin tamamı açıklamalarıyla [`.env.example`](.env.example) dosyasındadır.
 
 ---
 
@@ -83,52 +84,96 @@ Uygulama `http://127.0.0.1:5000` adresinde çalışacaktır.
 
 ```
 projem/
-├── app.py                          # Flask web uygulaması (Ana dosya)
-├── backtest.py                     # Backtest ve performans analizi
-├── batch_job.py                    # ML model eğitimi ve yıllık tahminler
+├── app.py                          # Flask uygulaması (geliştirme giriş noktası)
+├── wsgi.py                         # Üretim giriş noktası (waitress)
+├── config.py                       # Merkezi ayarlar; .env'yi okur
+├── security.py                     # CSRF, hız sınırlama, proxy/çerez ayarları
+├── auth.py                         # Kullanıcı modeli, kayıtlı portföyler
+├── subscriptions.py                # Premium süreleri + denetim kaydı (ödeme yok)
+├── logging_config.py               # Konsol + dönen dosya logları
+├── batch_job.py                    # Uzun vade ML tahminleri (1/3/6/12 ay)
 ├── weekly_forecast.py              # Haftalık tahmin oluşturma
-├── portfolio_performance_tracker.py # Portföy seviyesi performans takibi
-├── performance_tracker.py          # Bireysel hisse performans takibi
-├── lstm_forecast.py                # LSTM deep learning modeli
-├── feature_engineering.py          # 51 teknik gösterge hesaplama
-├── model_selector.py               # Model seçimi ve ensemble
+├── model_selector.py               # ARIMA/BL/LSTM bileşen performansı, dinamik ağırlıklar
+├── lstm_forecast.py                # LSTM modeli (eğitim + tahmin)
+├── feature_engineering.py          # 51 teknik gösterge
 ├── technical_indicators.py         # Teknik analiz göstergeleri
-├── templates/                      # HTML şablonları
-│   ├── index.html                  # Ana sayfa
-│   ├── compare.html                # MPT vs ML karşılaştırma
-│   ├── portfolio_performance.html  # Portföy performans takibi
-│   └── forecast_summary.html       # Bireysel hisse performansı
-├── lstm_models/                    # Eğitilmiş LSTM modelleri
-├── mpt_veritabani.db               # SQLite veritabanı
-└── README.md                       # Bu dosya
+├── macro_features.py, evds_client.py  # Makro rejim, TCMB politika faizi
+├── crash_predictor.py              # BIST100 çöküş radarı
+├── ipo_predictor.py                # Halka arz tavan süresi tahmini
+├── performance_tracker.py          # Bireysel hisse performans takibi
+├── portfolio_performance_tracker.py # Portföy seviyesi performans takibi
+├── portfolio_vs_ai_scorer.py       # Liderlik tablosu puanlaması
+├── forecast_bias_correction.py     # Tahmin bias düzeltmesi
+├── backtest.py                     # Backtest ve performans analizi
+├── run_weekly_forecast.bat / .sh   # Yedek + haftalık tahmin otomasyonu
+│
+├── routes/                         # HTTP route'ları — her modülde register_routes(app)
+│   ├── __init__.py                 # register_all(app): kayıt sırası burada
+│   ├── _common.py                  # admin_required, _safe_next_url, ortak sabitler
+│   ├── pages.py                    # / ve /api/bist30_live
+│   ├── auth_routes.py              # /login, /register, /logout
+│   ├── pricing.py                  # /abonelik, /odeme
+│   ├── portfolios.py               # kayıtlı portföy API'si, /create_portfolio, /leaderboard
+│   ├── optimize.py                 # MPT / ML optimizasyonu, tek hisse tahmini
+│   ├── performance.py              # /get_performance, /update_performance, /check_horizon
+│   ├── compare.py                  # MPT vs AI/ML karşılaştırma
+│   ├── forecast_summary.py         # tahmin özeti + portföy karnesi
+│   ├── macro.py                    # çöküş radarı + makro panel
+│   ├── ipo.py                      # halka arz uçları
+│   ├── account.py                  # şifre sıfırlama, e-posta doğrulama, /hesap
+│   ├── admin.py                    # /admin paneli
+│   ├── legal.py                    # /kvkk, /kullanim-kosullari, /risk-bildirimi
+│   └── views.py                    # geriye uyumluluk (route kaydetmez)
+├── portfolio/optimizer.py          # Monte Carlo optimizasyon
+├── forecasting/                    # arima, black_litterman, garch, batch/weekly pipeline, risk_metrics, prices
+├── db/                             # schema.py, repository.py, migrate_legacy.py
+├── services/                       # charts.py, helpers.py, mailer.py
+├── utils/dates.py
+├── templates/
+│   ├── index.html                  # Ana panel iskeleti (parçaları include eder)
+│   ├── index/                      # _styles_*, _sidebar, _topbar, _tab_*, _scripts_* parçaları
+│   └── ...                         # landing, login, register, hesap, admin, yasal sayfalar ...
+├── data/                           # IPO JSON verileri, backtest raporları
+├── scripts/                        # Operasyon/analiz scriptleri (bkz. kök README)
+├── testing_db.py                   # Test izolasyonu
+└── test_*.py                       # unittest test paketi
 ```
+
+Veritabanı (`mpt_veritabani.db`), LSTM modelleri (`lstm_models/`) ve yedekler (`backups/`) **depo kökündedir** (bu klasörde değil). Bu klasördeki eski `mpt_veritabani.db` varsa yalnızca tek seferlik taşıma kaynağı olarak salt-okunur açılır.
+
+### Geliştirici notları
+
+- **Route'lar Blueprint kullanmaz:** endpoint adları (`home`, `login`, `leaderboard` ...) şablonlardaki `url_for` çağrılarıyla ve `login_manager.login_view = 'login'` ile uyumlu kalmalıdır. Yeni route eklerken ilgili modülün `register_routes(app)` fonksiyonunu kullanın; yeni modül eklerseniz `routes/__init__.py` içindeki `register_all`'a ekleyin.
+- **Ana panel şablonu parçalıdır:** `templates/index.html` yalnızca iskelettir; içerik `templates/index/` altındadır. Her parça kendi satırında ve **girintisiz** include edilir (Jinja her parçanın son satır sonunu siler, include satırının satır sonu bunu telafi eder).
+- **Durum değiştiren istekler** (POST/DELETE) CSRF token'ı gerektirir; şablonlarda `{% include '_csrf.html' %}` / `csrf_token()` kullanın.
 
 ---
 
 ## 🎨 Özellikler
 
-### 1. Ana Sayfa (`/`)
-- BIST 30 portföy optimizasyonu
-- ML destekli vs Klasik MPT karşılaştırması
-- İnteraktif etkin sınır grafiği
-- Portföy dağılımı görselleştirmesi
-- Gelecek simülasyonu (Monte Carlo)
+### 1. Ana Panel (`/`)
+- Giriş yapmamış kullanıcıya landing sayfası; giriş yapana sekmeli panel
+- BIST 30 portföy optimizasyonu, ML destekli vs Klasik MPT karşılaştırması
+- Haftalık bülten, yapay zeka tahminleri, halka arz analizi, başarı karnesi, profil
+- Etkin sınır grafiği, portföy dağılımı, gelecek simülasyonu (Monte Carlo)
 
-### 2. Karşılaştırma Sayfası (`/compare`)
-- Klasik MPT ile ML sisteminin detaylı karşılaştırması
-- Getiri, risk, Sharpe oranı karşılaştırması
-- Metodoloji farkları
+### 2. Karşılaştırma (`/compare`), Performans (`/portfolio_performance`, `/forecast_summary`)
+- Klasik MPT ile ML sisteminin getiri/risk/Sharpe karşılaştırması
+- Portföy seviyesinde gerçekleşen vs tahmin, alpha, benchmark'ı geçme oranı, VaR
+- Hisse bazında yön doğruluğu ve son tahminler
 
-### 3. Portföy Performans Takibi (`/portfolio_performance`)
-- Portföy seviyesinde performans metrikleri
-- Gerçekleşen vs tahmin edilen getiri
-- Alpha (benchmark'a göre fazladan getiri)
-- Yön doğruluğu
+### 3. Hesap ve güvenlik
+- Kayıt (KVKK + kullanım koşulları onayı), giriş, POST ile çıkış
+- Şifremi unuttum / şifre sıfırlama, e-posta doğrulama, `/hesap` (şifre değiştirme, hesap silme)
+- CSRF koruması, giriş/kayıt/sıfırlama hız sınırlama
 
-### 4. Bireysel Hisse Performansı (`/forecast_summary`)
-- Her hisse için tahmin doğruluğu
-- Yön doğruluğu metrikleri
-- Detaylı tahmin-geçekleşme karşılaştırması
+### 4. Abonelik ve yönetim
+- Ücretsiz / Premium / Admin rolleri; süreli Premium ve otomatik süre dolumu
+- `/admin` paneli ve `scripts/promote_premium.py` (`--days`, `--until`, `--extend`, `--revoke`), `scripts/promote_admin.py`
+- Online ödeme entegrasyonu henüz yok
+
+### 5. Yasal sayfalar
+- `/kvkk`, `/kullanim-kosullari`, `/risk-bildirimi` (iletişim ve veri sorumlusu bilgileri ortam değişkenlerinden)
 
 ---
 
@@ -136,39 +181,49 @@ projem/
 
 ### 1. Getiri Tahmini (3 Model Ensemble)
 
-**ARIMA (Auto-Regressive Integrated Moving Average)**
-- Zaman serisi tahmini
-- Otomatik hiperparametre seçimi (pmdarima)
-- Exogenous features desteği
+**ARIMA**
+- Otomatik hiperparametre seçimi (pmdarima), teknik + makro exogenous değişkenler
 
-**LSTM (Long Short-Term Memory)**
-- Deep learning ile non-linear pattern öğrenme
-- 51 teknik gösterge ile zenginleştirilmiş özellikler
-- Seq2Seq mimarisi
+**LSTM**
+- Multi-feature modda 3 katmanlı LSTM (128-64-32) + Dropout, Adam optimizer, EarlyStopping
+- 51 teknik gösterge ile zenginleştirilmiş girdiler; modeller `lstm_models/` altında önbelleklenir
 
-**Black-Litterman Modeli**
-- Tarihsel veriler ile ML tahminlerini birleştirme
-- Daha dengeli ve güvenilir getiri tahminleri
+**Black-Litterman**
+- Piyasa ağırlıklarına dayalı denge getirisi ile ARIMA görüşlerini birleştirme
+
+**Dinamik ensemble (`model_selector.py`)**
+- Haftalık tahminlerde ARIMA, BL ve LSTM bileşen tahminleri ayrı kolonlarda saklanır
+- Gerçekleşen getirilere göre hisse bazlı ARIMA-LSTM ağırlığı hesaplanır (az veride 50/50'ye büzülür, `[0.2, 0.8]` aralığında)
 
 ### 2. Risk Tahmini (GARCH)
-
-- GARCH(1,1) ile volatilite tahmini
-- Dinamik risk ölçümü
-- Kovaryans matrisi oluşturma
+- GARCH(1,1) ile volatilite tahmini, kovaryans matrisi oluşturma
 
 ### 3. Portföy Optimizasyonu
+- Monte Carlo simülasyonu (20.000 portföy)
+- Maksimum Sharpe / minimum risk / dengeli (risk profiline göre) stratejiler
+- Piyasa rejimine (bull/bear/sideways) göre strateji ve getiri ayarı
 
-- Monte Carlo simülasyonu (20,000 portföy)
-- Maksimum Sharpe oranı stratejisi
-- Minimum risk stratejisi
-- Black-Litterman ile dengelenmiş getiri tahminleri
+---
+
+## 🧪 Testler
+
+```bash
+python -m unittest discover -p "test_*.py"                     # tüm paket (çevrimdışı)
+RUN_NETWORK_TESTS=1 python -m unittest discover -p "test_*.py" # canlı ağ testleri dahil
+MPT_TEST_DB_SOURCE=none python -m unittest discover -p "test_*.py"  # boş şemalı DB (CI)
+```
+
+- Her test dosyası ilk olarak `import testing_db` yapar: gerçek veritabanı yerine geçici bir kopya/boş şema kullanılır, ağ erişimi kapatılır.
+- Yardımcılar: `testing_db.import_app()`, `login_test_user()`, `csrf_headers()`, `fake_yf_download()`.
+- Manuel kontrol scriptleri `scripts/check_*.py` olarak adlandırılmıştır; test keşfine girmezler.
 
 ---
 
 ## 📊 Veri Kaynakları
 
-- **Yahoo Finance (yfinance)**: BIST 30 hisse fiyat verileri
-- **BIST 30 Endeksi (XU030.IS)**: Benchmark olarak kullanılıyor
+- **Yahoo Finance (yfinance)**: BIST 30 hisse fiyatları, XU100, USD/TRY, Brent
+- **TCMB EVDS**: politika faizi (`EVDS_API_KEY`)
+- **BIST 30 Endeksi (XU030.IS)**: benchmark
 
 ---
 
@@ -176,55 +231,16 @@ projem/
 
 ### Senaryo 1: Yıllık Portföy Önerisi
 ```bash
-# 1. ML modellerini güncelle
-python batch_job.py
-
-# 2. Web'i başlat
-python app.py
-
-# 3. Ana sayfada "BIST 30 ML Optimizasyonu" butonuna tıkla
+python batch_job.py   # ML tahminlerini güncelle
+python app.py         # web'i başlat, Portföy Robotu sekmesini kullan
 ```
 
 ### Senaryo 2: Haftalık Performans Takibi
 ```bash
-# Her Cuma:
+# Her Cuma (otomatik: run_weekly_forecast.bat / run_weekly_forecast.sh — önce yedek alır)
 python weekly_forecast.py
-
-# Ertesi Cuma:
-# Web'de /portfolio_performance sayfasını aç
-# Otomatik backfill yapılır
+# Ertesi hafta /portfolio_performance sayfası gerçekleşen getirileri otomatik doldurur
 ```
-
----
-
-## 📈 Performans Sonuçları
-
-### Backtest Özeti
-- **Dönem:** Aralık 2024 - Aralık 2025 (1 yıl)
-- **Başlangıç Sermayesi:** 100 TL
-- **ML Model Sonuç:** 129.36 TL (%29.36 getiri)
-- **BIST 30 Sonuç:** 115.43 TL (%15.43 getiri)
-- **Alpha:** +13.93% (ML modeli %13.93 daha başarılı!)
-
-### Gerçek Zamanlı Performans
-- Portföy seviyesinde yön doğruluğu: %45.6 (son 3 tahmin)
-- Geçen hafta başarı oranı: %60+ (en son tahmin)
-- Ortalama hata: %4.1
-
----
-
-## 🔧 Geliştirme Notları
-
-### Model Parametreleri
-- **LSTM:** 50 epoch, batch_size=32, learning_rate=0.001
-- **ARIMA:** Otomatik seçim (pmdarima)
-- **GARCH:** (1,1) parametreli
-- **Monte Carlo:** 20,000 portföy simülasyonu
-
-### Veritabanı Şeması
-- `beklenen_getiriler`: Yıllık getiri/risk tahminleri
-- `tahminler`: Haftalık tahminler ve gerçekleşen değerler
-- `portfoy_performans`: Portföy seviyesi performans metrikleri
 
 ---
 
@@ -237,7 +253,6 @@ Bu proje bir bitirme tezi projesidir.
 ## 👤 Yazar
 
 Bilgisayar Mühendisliği Bitirme Projesi
-Tarih: Ocak 2025
 
 ---
 
@@ -246,4 +261,3 @@ Tarih: Ocak 2025
 - Yahoo Finance API
 - Python finansal kütüphaneleri topluluğu
 - Flask ve Plotly geliştiricileri
-

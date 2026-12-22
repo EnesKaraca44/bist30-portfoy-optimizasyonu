@@ -1,0 +1,188 @@
+        // Global error handler - scrollToResults: false = kayma önlenir (Full BIST30)
+        function showLoader(show, text = "Analiz yapılıyor...", scrollToResults = true) {
+            const area = document.getElementById('unifiedResultsArea');
+            const loader = document.getElementById('loader');
+            const resultArea = document.getElementById('result');
+            if (!area || !loader) return;
+            if (show) {
+                area.style.display = 'block';
+                loader.style.display = 'flex';
+                if (resultArea) resultArea.style.display = 'none';
+                document.getElementById('errorMessage').style.display = 'none';
+                if (scrollToResults) area.scrollIntoView({ behavior: 'smooth' });
+            } else {
+                loader.style.display = 'none';
+                if (resultArea) resultArea.style.display = 'block';
+                area.style.display = 'block';
+            }
+            document.getElementById('loaderText').innerText = text;
+        }
+
+        function handleApiError(error) {
+            showLoader(false);
+            const errorMsg = document.getElementById('errorMessage');
+            errorMsg.innerText = '❌ Hata: ' + error.message;
+            if (/giriş yapmalısınız/i.test(error.message || '')) {
+                const link = document.createElement('a');
+                link.href = '/login';
+                link.textContent = ' Giriş yap';
+                link.style.color = 'inherit';
+                link.style.fontWeight = '700';
+                errorMsg.appendChild(link);
+            }
+            errorMsg.style.display = 'block';
+            console.error(error);
+        }
+
+        function formatPortfolioText(portfolioData) {
+            let text = '';
+            if (!portfolioData) return "Portföy verisi alınamadı.";
+            text += `📈 Getiri: ${(portfolioData.Getiri * 100).toFixed(2)}%\n`;
+            text += `📉 Risk: ${(portfolioData.Risk * 100).toFixed(2)}%\n`;
+            text += `⚡ Sharpe: ${portfolioData.SharpeOrani.toFixed(3)}\n`;
+            text += '━━━━━━━━━━━━━━━━━━━━━━━━━━\n';
+            text += '💼 Ağırlıklar:\n\n';
+            for (const key in portfolioData) {
+                if (key !== 'Getiri' && key !== 'Risk' && key !== 'SharpeOrani') {
+                    const weight = portfolioData[key];
+                    text += `  ${key}: ${(weight * 100).toFixed(2)}%\n`;
+                }
+            }
+            return text;
+        }
+
+        function formatDelta(delta, suffix = '', metric_type = 'return') {
+            let className = '';
+            if (metric_type === 'risk') {
+                className = delta < 0 ? 'delta-plus' : 'delta-minus';
+            } else {
+                className = delta > 0 ? 'delta-plus' : 'delta-minus';
+            }
+            let sign = delta > 0 ? '+' : '';
+            let icon = className === 'delta-plus' ? '📈' : '📉';
+            return `<span class="${className}">${icon} ${sign}${delta.toFixed(2)}${suffix}</span>`;
+        }
+
+        // --- Plotly Global Styling ---
+        const CHART_THEME = {
+            font: { family: 'Inter, sans-serif', color: '#94a3b8', size: 11 },
+            paper_bgcolor: 'rgba(0,0,0,0)',
+            plot_bgcolor: 'rgba(0,0,0,0)',
+            xaxis: { gridcolor: 'rgba(255,255,255,0.03)', zeroline: false },
+            yaxis: { gridcolor: 'rgba(255,255,255,0.03)', zeroline: false },
+            margin: { t: 30, b: 40, l: 50, r: 20 }
+        };
+
+        function drawGraph(elementId, graphJson) {
+            const graphData = JSON.parse(graphJson);
+            if (graphData.layout) {
+                Object.assign(graphData.layout, CHART_THEME);
+                graphData.layout.autosize = true;
+                graphData.layout.height = 450;
+            }
+            const config = {
+                responsive: true,
+                displayModeBar: false,
+                displaylogo: false
+            };
+            Plotly.newPlot(elementId, graphData.data, graphData.layout, config);
+            setTimeout(() => { window.dispatchEvent(new Event('resize')); }, 100);
+        }
+
+        function drawPieChart(portfolioData, elementId) {
+            let labels = [];
+            let values = [];
+            let othersValue = 0;
+            for (const key in portfolioData) {
+                if (key !== 'Getiri' && key !== 'Risk' && key !== 'SharpeOrani') {
+                    const weight = portfolioData[key];
+                    if (weight * 100 < 1.0) {
+                        othersValue += weight;
+                    } else {
+                        labels.push(key);
+                        values.push(weight);
+                    }
+                }
+            }
+            if (othersValue > 0) {
+                labels.push('Diğer Hisseler');
+                values.push(othersValue);
+            }
+            const data = [{
+                values: values,
+                labels: labels,
+                type: 'pie',
+                hole: 0.45,
+                textinfo: 'percent',
+                textposition: 'inside',
+                texttemplate: '%{percent:.1%}',
+                insidetextorientation: 'horizontal',
+                hovertemplate: '<b>%{label}</b><br>Ağırlık: %{percent:.1%}<extra></extra>',
+                marker: {
+                    colors: ['#667eea', '#764ba2', '#f093fb', '#4facfe', '#43e97b', '#fa709a', '#fee140', '#30cfd0'],
+                    line: { color: 'white', width: 2 }
+                },
+                textfont: { size: 12, color: '#ffffff' },
+                uniformtext: { minsize: 11, mode: 'hide' },
+                domain: { x: [0, 0.68], y: [0.05, 0.95] }
+            }];
+            const layout = {
+                height: 340,
+                autosize: true,
+                showlegend: true,
+                legend: {
+                    orientation: 'v',
+                    x: 0.72,
+                    y: 0.5,
+                    xanchor: 'left',
+                    font: { size: 12, color: '#475569' },
+                    itemclick: false,
+                    itemdoubleclick: false
+                },
+                margin: { t: 10, b: 10, l: 10, r: 10 },
+                paper_bgcolor: 'rgba(0,0,0,0)',
+                plot_bgcolor: 'rgba(0,0,0,0)'
+            };
+            const config = { responsive: true, displayModeBar: false };
+            const el = document.getElementById(elementId);
+            if (!el) return;
+            Plotly.newPlot(el, data, layout, config);
+            setTimeout(() => {
+                if (window.Plotly) Plotly.Plots.resize(el);
+            }, 150);
+        }
+
+        function drawDeltaTable(classicData, mlData) {
+            let deltas = [];
+            for (const key in classicData) {
+                if (key !== 'Getiri' && key !== 'Risk' && key !== 'SharpeOrani') {
+                    const classicWeight = classicData[key] || 0;
+                    const mlWeight = mlData[key] || 0;
+                    const delta = mlWeight - classicWeight;
+                    deltas.push({ ticker: key, classic: classicWeight, ml: mlWeight, delta: delta });
+                }
+            }
+            deltas.sort((a, b) => a.delta - b.delta);
+            const bottom5 = deltas.slice(0, 5);
+            const top5 = deltas.slice(-5).reverse();
+            const separator = { ticker: '...', classic: '...', ml: '...', delta: 'separator' };
+            const stocksToShow = [...top5, separator, ...bottom5];
+            const tableBody = document.getElementById('deltaTableBody');
+            tableBody.innerHTML = '';
+            for (const stock of stocksToShow) {
+                let html = '<tr>';
+                if (stock.delta === 'separator') {
+                    html += `<td colspan="4" style="text-align:center; background:#f0f0f0; padding: 5px;">...</td>`;
+                } else {
+                    const classicPct = (stock.classic * 100).toFixed(2) + '%';
+                    const mlPct = (stock.ml * 100).toFixed(2) + '%';
+                    const deltaFormatted = formatDelta(stock.delta * 100, '%', 'return');
+                    html += `<td><strong>${stock.ticker}</strong></td>`;
+                    html += `<td>${classicPct}</td>`;
+                    html += `<td class="ml-col">${mlPct}</td>`;
+                    html += `<td>${deltaFormatted}</td>`;
+                }
+                html += '</tr>';
+                tableBody.innerHTML += html;
+            }
+        }

@@ -1,0 +1,25 @@
+{# Yasal bilgilendirme alt bilgisi — tüm sayfalarda </body> öncesine eklenir:
+   {% include '_legal_footer.html' %}
+   Açık ve koyu arka planlarda okunabilir olacak şekilde nötr renkler kullanır. #}
+<footer class="legal-footer" role="contentinfo">
+    <style>
+        .legal-footer { box-sizing: border-box; width: 100%; flex: 0 0 auto; align-self: stretch; clear: both; margin: 40px auto 0; padding: 18px 16px 22px; border-top: 1px solid rgba(100,116,139,.25); text-align: center; font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 12.5px; line-height: 1.6; color: #64748b; background: transparent; }
+        .legal-footer p { margin: 0 0 6px; }
+        .legal-footer .legal-footer-disclaimer { max-width: 760px; margin: 0 auto 8px; }
+        .legal-footer nav { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 6px; }
+        .legal-footer a { color: #0ea5e9; text-decoration: none; }
+        .legal-footer a:hover { text-decoration: underline; }
+    </style>
+    <p class="legal-footer-disclaimer">
+        <strong>Yatırım tavsiyesi değildir.</strong>
+        Bu sitedeki model tahminleri, portföy önerileri ve analizler yalnızca bilgilendirme amaçlıdır;
+        6362 sayılı Sermaye Piyasası Kanunu kapsamında yatırım danışmanlığı niteliği taşımaz.
+        Geçmiş performans gelecekteki sonuçların garantisi değildir.
+    </p>
+    <nav aria-label="Yasal bağlantılar">
+        <a href="/kvkk">KVKK Aydınlatma Metni</a>
+        <a href="/kullanim-kosullari">Kullanım Koşulları</a>
+        <a href="/risk-bildirimi">Risk Bildirimi</a>
+    </nav>
+    <p>&copy; {{ current_year|default('') }} PortföyOptim. Tüm hakları saklıdır.</p>
+</footer>

@@ -107,7 +107,7 @@ class TestFlaskRoutes(unittest.TestCase):
             self.assertIn(r.status_code, (200, 302), f"{path} -> {r.status_code}")
 
     def test_bist30_live_with_data(self):
-        with patch("routes.views.yf.download", side_effect=testing_db.fake_yf_download()):
+        with patch("routes.pages.yf.download", side_effect=testing_db.fake_yf_download()):
             r = self.client.get("/api/bist30_live")
         self.assertEqual(r.status_code, 200)
         data = r.get_json()
@@ -115,7 +115,7 @@ class TestFlaskRoutes(unittest.TestCase):
 
     def test_bist30_live_without_data_returns_503(self):
         import pandas as pd
-        with patch("routes.views.yf.download", return_value=pd.DataFrame()):
+        with patch("routes.pages.yf.download", return_value=pd.DataFrame()):
             r = self.client.get("/api/bist30_live")
         self.assertEqual(r.status_code, 503)
         self.assertFalse(r.get_json()["success"])

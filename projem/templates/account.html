@@ -1,0 +1,122 @@
+{% extends '_account_base.html' %}
+{% block title %}Hesabım{% endblock %}
+{% block card_width %}620px{% endblock %}
+{% block content %}
+<div class="header">
+    <span class="logo-icon">👤</span>
+    <h1>Hesabım</h1>
+    <p>Üyelik bilgileriniz ve hesap ayarlarınız</p>
+</div>
+
+{% if not user.email_verified %}
+<div class="msg msg-warning">
+    E-posta adresiniz henüz doğrulanmadı.
+    {% if require_verification %}Doğrulama yapılmadan bir sonraki girişiniz reddedilecektir.{% endif %}
+    <form method="POST" action="{{ url_for('resend_verification') }}" style="margin-top: 10px;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-secondary" style="width: auto; padding: 8px 14px;">
+            Doğrulama e-postasını tekrar gönder
+        </button>
+    </form>
+</div>
+{% endif %}
+
+<table class="info">
+    <tbody>
+        <tr>
+            <td>E-posta</td>
+            <td>
+                {{ user.email }}
+                {% if user.email_verified %}<span class="badge badge-ok">Doğrulandı</span>
+                {% else %}<span class="badge badge-warn">Doğrulanmadı</span>{% endif %}
+            </td>
+        </tr>
+        <tr>
+            <td>Üyelik</td>
+            <td>
+                {% if user.is_admin %}<span class="badge badge-premium">Admin</span>
+                {% elif user.is_premium %}<span class="badge badge-premium">Premium</span>
+                {% else %}<span class="badge badge-free">Ücretsiz</span>{% endif %}
+                {% if not user.is_premium and not user.is_admin %}
+                <a href="/abonelik" class="link" style="margin-left: 8px;">Premium'a geç</a>
+                {% endif %}
+            </td>
+        </tr>
+        {% if premium_until %}
+        <tr>
+            <td>Premium bitiş tarihi</td>
+            <td>
+                {{ premium_until }}
+                {% if subscription and subscription.expired %}<span class="badge badge-warn">Süresi doldu</span>
+                {% elif subscription and subscription.days_left is not none %}<span class="hint">({{ subscription.days_left }} gün kaldı)</span>{% endif %}
+            </td>
+        </tr>
+        {% elif subscription and subscription.unlimited %}
+        <tr>
+            <td>Premium bitiş tarihi</td>
+            <td>Süresiz</td>
+        </tr>
+        {% endif %}
+        {% if user.created_at %}
+        <tr>
+            <td>Kayıt tarihi</td>
+            <td>{{ (user.created_at|string)[:10] }}</td>
+        </tr>
+        {% endif %}
+    </tbody>
+</table>
+
+<div class="section">
+    <h2>Şifre Değiştir</h2>
+    <form method="POST" action="{{ url_for('change_password') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="form-group">
+            <label for="current_password">Mevcut Şifre</label>
+            <input type="password" id="current_password" name="current_password" required autocomplete="current-password">
+        </div>
+        <div class="form-group">
+            <label for="new_password">Yeni Şifre</label>
+            <input type="password" id="new_password" name="new_password" required minlength="8" maxlength="128"
+                autocomplete="new-password">
+            <p class="hint">En az 8 karakterden oluşmalıdır.</p>
+        </div>
+        <div class="form-group">
+            <label for="new_password_confirm">Yeni Şifre Tekrar</label>
+            <input type="password" id="new_password_confirm" name="new_password_confirm" required minlength="8"
+                maxlength="128" autocomplete="new-password">
+        </div>
+        <button type="submit" class="btn">Şifreyi Değiştir</button>
+    </form>
+</div>
+
+<div class="section">
+    <h2 style="color: var(--danger);">Hesabı Sil</h2>
+    <p class="hint" style="margin-bottom: 16px; font-size: 0.9em;">
+        Hesabınız, kayıtlı portföyleriniz ve liderlik tablosu kayıtlarınız kalıcı olarak silinir.
+        Bu işlem geri alınamaz.
+    </p>
+    <form method="POST" action="{{ url_for('delete_account') }}"
+        onsubmit="return confirm('Hesabınız kalıcı olarak silinecek. Emin misiniz?');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="form-group">
+            <label for="delete_password">Şifreniz</label>
+            <input type="password" id="delete_password" name="password" required autocomplete="current-password">
+        </div>
+        <div class="form-group">
+            <label class="check">
+                <input type="checkbox" name="confirm_delete" value="1" required>
+                <span>Hesabımın ve tüm verilerimin kalıcı olarak silineceğini anlıyorum.</span>
+            </label>
+        </div>
+        <button type="submit" class="btn btn-danger">Hesabımı Kalıcı Olarak Sil</button>
+    </form>
+</div>
+
+<div class="section btn-row">
+    <a href="{{ url_for('home') }}" class="btn btn-secondary">← Ana Sayfa</a>
+    <form method="POST" action="{{ url_for('logout') }}" style="flex: 1;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-secondary">Çıkış Yap</button>
+    </form>
+</div>
+{% endblock %}

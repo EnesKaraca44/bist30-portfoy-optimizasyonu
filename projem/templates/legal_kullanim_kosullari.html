@@ -1,0 +1,73 @@
+{% extends 'legal_base.html' %}
+{% block title %}Kullanım Koşulları{% endblock %}
+{% block content %}
+<h1>Kullanım Koşulları</h1>
+<div class="meta">Son güncelleme: {{ legal_last_updated }}</div>
+
+<h2>1. Taraflar ve Kapsam</h2>
+<p>
+    Bu Kullanım Koşulları, PortföyOptim internet sitesini ve sunulan hizmetleri ("Hizmet") kullanan
+    kişiler ("Kullanıcı") ile Hizmet'i işleten
+    {% if data_controller_is_placeholder %}<span class="placeholder">{{ data_controller_name }}</span>{% else %}<strong>{{ data_controller_name }}</strong>{% endif %}
+    arasındaki ilişkiyi düzenler. Siteye üye olarak veya Hizmet'i kullanarak bu koşulları kabul etmiş sayılırsınız.
+</p>
+
+<h2>2. Hizmetin Niteliği</h2>
+<p>
+    Hizmet; BIST30 hisseleri için istatistiksel ve makine öğrenmesi modelleriyle üretilen getiri/risk tahminleri,
+    Modern Portföy Teorisi tabanlı optimizasyon, geriye dönük test ve karşılaştırma araçları sunan bir
+    <strong>bilgilendirme ve eğitim aracıdır</strong>. Hizmet hiçbir koşulda yatırım danışmanlığı, portföy yönetimi,
+    alım-satım aracılığı veya kişiye özel yatırım tavsiyesi değildir. Ayrıntılar için
+    <a href="/risk-bildirimi">Risk Bildirimi</a>'ni okuyunuz.
+</p>
+
+<h2>3. Üyelik ve Hesap Güvenliği</h2>
+<ul>
+    <li>Üyelik için geçerli bir e-posta adresi ve güçlü bir şifre gereklidir; 18 yaşından küçükler Hizmet'i kullanmamalıdır.</li>
+    <li>Hesabınızın ve şifrenizin gizliliğinden siz sorumlusunuz; yetkisiz kullanım fark ederseniz derhal bize bildiriniz.</li>
+    <li>Gerçeğe aykırı bilgiyle üyelik oluşturulması veya hesabın başkasına devri yasaktır.</li>
+</ul>
+
+<h2>4. Premium Abonelik</h2>
+<p>
+    Bazı özellikler (tahmin arşivi, uzun vadeli ML optimizasyonları vb.) Premium üyelere açıktır. Şu an için
+    online ödeme alınmamaktadır; Premium erişim talep üzerine ve belirtilen süre için tanımlanır. Süresi dolan
+    Premium erişim otomatik olarak sona erer. Ücretli satışa başlanması hâlinde fiyat, cayma hakkı ve iade
+    koşulları 6502 sayılı Tüketicinin Korunması Hakkında Kanun ve Mesafeli Sözleşmeler Yönetmeliği'ne uygun
+    olarak ayrıca bildirilecektir. <span class="placeholder">[Ödeme başladığında mesafeli satış sözleşmesi ve ön bilgilendirme formu eklenmelidir.]</span>
+</p>
+
+<h2>5. Kullanım Kuralları</h2>
+<p>Kullanıcı; Hizmet'i hukuka ve bu koşullara uygun kullanmayı, aşağıdakileri yapmamayı kabul eder:</p>
+<ul>
+    <li>Sisteme yetkisiz erişim girişimi, güvenlik önlemlerini aşma veya hizmeti aksatacak yoğunlukta otomatik istek gönderme,</li>
+    <li>İçeriklerin ve model çıktılarının izinsiz olarak toplu şekilde kopyalanması, ticari amaçla yeniden dağıtılması,</li>
+    <li>Hizmet çıktılarının üçüncü kişilere yatırım tavsiyesi olarak sunulması.</li>
+</ul>
+
+<h2>6. Sorumluluğun Sınırlandırılması</h2>
+<p>
+    Hizmet "olduğu gibi" sunulur. Veriler üçüncü taraf kaynaklardan (ör. piyasa veri sağlayıcıları, TCMB EVDS)
+    alınır; gecikmeli, eksik veya hatalı olabilir. Model tahminlerinin doğruluğu garanti edilmez. Hizmet'in
+    kullanımına dayanılarak alınan yatırım kararlarından doğabilecek doğrudan veya dolaylı zararlardan, kanunen
+    sınırlandırılamayan haller saklı kalmak kaydıyla, sorumluluk kabul edilmez.
+</p>
+
+<h2>7. Fikri Mülkiyet</h2>
+<p>Sitedeki yazılım, tasarım, metin ve model çıktıları üzerindeki haklar işletene aittir; kişisel ve ticari olmayan kullanım dışında izin alınmadan kullanılamaz.</p>
+
+<h2>8. Kişisel Veriler</h2>
+<p>Kişisel verileriniz <a href="/kvkk">KVKK Aydınlatma Metni</a>'nde açıklandığı şekilde işlenir.</p>
+
+<h2>9. Hesabın Askıya Alınması ve Fesih</h2>
+<p>Bu koşulların ihlali hâlinde hesabınız askıya alınabilir veya kapatılabilir. Hesabınızı dilediğiniz zaman kapatabilirsiniz.</p>
+
+<h2>10. Değişiklikler</h2>
+<p>Bu koşullar güncellenebilir; önemli değişiklikler sitede duyurulur. Güncel metin bu sayfada yayımlandığı tarihte yürürlüğe girer.</p>
+
+<h2>11. Uygulanacak Hukuk ve Uyuşmazlıklar</h2>
+<p>Bu koşullar Türkiye Cumhuriyeti hukukuna tabidir. Uyuşmazlıklarda <span class="placeholder">[şehir]</span> mahkemeleri ve icra daireleri ile tüketici işlemlerinde Tüketici Hakem Heyetleri ve Tüketici Mahkemeleri yetkilidir.</p>
+
+<h2>12. İletişim</h2>
+<p><a href="mailto:{{ contact_email }}">{{ contact_email }}</a></p>
+{% endblock %}

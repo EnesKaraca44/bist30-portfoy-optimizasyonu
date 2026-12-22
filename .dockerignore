@@ -1,0 +1,50 @@
+# Docker derleme bağlamından hariç tutulanlar (bağlam = depo kökü)
+
+# Git / CI / editör
+.git
+.gitignore
+.gitattributes
+.github
+.vscode
+.idea
+**/.DS_Store
+**/Thumbs.db
+
+# Gizli bilgiler — ASLA imaja girmemeli (çalışma zamanında env_file / -e ile verilir)
+**/.env
+**/.env.*
+**/.secret_key
+
+# Veritabanları ve yan dosyaları (veri /data biriminde tutulur)
+**/*.db
+**/*.db-wal
+**/*.db-shm
+**/*.db-journal
+**/*.db.bak
+**/*.db.bak-wal
+**/*.db.bak-shm
+**/*.sqlite
+**/*.sqlite3
+
+# Çalışma zamanı çıktıları
+**/logs
+**/backups
+**/*.log
+**/weekly_forecast_log.txt
+
+# Python önbellekleri / sanal ortamlar
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.mypy_cache
+venv
+.venv
+env
+
+# projem/lstm_models eski bir kopya (git dışı); uygulama kök dizindeki lstm_models'ı kullanır
+projem/lstm_models
+
+# Docker dosyalarının kendisi
+Dockerfile
+docker-compose.yml
+.dockerignore

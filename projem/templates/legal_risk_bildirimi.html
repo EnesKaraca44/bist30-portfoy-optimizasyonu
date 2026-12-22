@@ -1,0 +1,48 @@
+{% extends 'legal_base.html' %}
+{% block title %}Risk Bildirimi{% endblock %}
+{% block content %}
+<h1>Risk Bildirimi ve Yasal Uyarı</h1>
+<div class="meta">Son güncelleme: {{ legal_last_updated }}</div>
+
+<h2>1. Yatırım Tavsiyesi Değildir</h2>
+<p>
+    Bu sitede yer alan bilgi, yorum, model tahmini, portföy ağırlığı ve öneriler <strong>yatırım danışmanlığı
+    kapsamında değildir</strong>. Yatırım danışmanlığı hizmeti; 6362 sayılı Sermaye Piyasası Kanunu ve Sermaye
+    Piyasası Kurulu (SPK) düzenlemeleri çerçevesinde aracı kurumlar, portföy yönetim şirketleri ve yatırım
+    hizmetleri yetkisine sahip kuruluşlar ile kişiler arasında imzalanacak yatırım danışmanlığı sözleşmesi
+    çerçevesinde sunulmaktadır. Burada yer alan bilgiler <strong>genel niteliktedir</strong>; mali durumunuz,
+    risk ve getiri tercihlerinizle uyumlu olmayabilir. Bu nedenle, yalnızca bu bilgilere dayanılarak yatırım
+    kararı verilmesi beklentilerinize uygun sonuçlar doğurmayabilir.
+</p>
+
+<h2>2. Model Tahminleri Garanti Değildir</h2>
+<ul>
+    <li>Tahminler ARIMA, LSTM, makro göstergeler ve benzeri istatistiksel/makine öğrenmesi yöntemleriyle geçmiş verilerden üretilir; geleceği öngörme kapasiteleri sınırlıdır.</li>
+    <li>Model çıktıları belirsizlik içerir; gerçekleşen getiriler tahminlerden önemli ölçüde farklı olabilir, beklenen getiri pozitifken zarar oluşabilir.</li>
+    <li>Olağanüstü piyasa koşulları (kriz, ani faiz/kur hareketleri, şirket haberleri, düzenleyici değişiklikler) modellerin hesaba katmadığı sonuçlar doğurabilir.</li>
+    <li>Veriler üçüncü taraf kaynaklardan alınır; gecikmeli, eksik veya hatalı olabilir.</li>
+</ul>
+
+<h2>3. Geçmiş Performans</h2>
+<p>
+    Sitede gösterilen geriye dönük test (backtest), haftalık karne, liderlik tablosu ve geçmiş getiri bilgileri
+    <strong>gelecekteki performansın göstergesi veya garantisi değildir</strong>. Geriye dönük testler; işlem
+    maliyetleri, vergiler, likidite ve emir gerçekleşme farkları gibi unsurları tam olarak yansıtmayabilir.
+</p>
+
+<h2>4. Piyasa Riskleri</h2>
+<p>
+    Pay piyasasında yapılan yatırımlar; fiyat (piyasa) riski, likidite riski, kur riski, faiz riski, şirkete özgü
+    riskler ve sistemik riskler içerir. Yatırımınızın bir kısmını veya tamamını kaybedebilirsiniz. Halka arz
+    (IPO) tahminleri ayrıca yüksek belirsizlik içerir.
+</p>
+
+<h2>5. Kullanıcının Sorumluluğu</h2>
+<p>
+    Yatırım kararlarınızı kendi araştırmanıza, risk toleransınıza ve gerekirse yetkili bir yatırım danışmanının
+    görüşüne dayanarak veriniz. Bu sitedeki bilgilere dayanılarak yapılan işlemlerden doğabilecek zarar ve
+    kayıplardan site işleteni sorumlu tutulamaz.
+</p>
+
+<p style="margin-top: 24px;">Sorularınız için: <a href="mailto:{{ contact_email }}">{{ contact_email }}</a></p>
+{% endblock %}

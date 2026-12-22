@@ -13,10 +13,11 @@ import warnings
 warnings.filterwarnings('ignore')
 
 # LSTM modülünü yükle (opsiyonel)
+# LSTM_AVAILABLE: lstm_forecast TensorFlow yoksa da import edilir; bayrak TF durumunu tasir.
 try:
-    from lstm_forecast import forecast_lstm, ensemble_forecast
-    LSTM_AVAILABLE = True
-except:
+    from lstm_forecast import forecast_lstm, ensemble_forecast, LSTM_AVAILABLE
+except Exception:
+    forecast_lstm = ensemble_forecast = None
     LSTM_AVAILABLE = False
 
 # Feature Engineering modülünü yükle
@@ -147,6 +148,9 @@ def forecast_weekly_returns(use_lstm=False, force_refresh=False):
     print(f"[*] Piyasa rejimi: {market_regime.get('regime', 'sideways')} "
           f"(guven={market_regime.get('confidence', 0.5):.2f})")
 
+    if use_lstm and not LSTM_AVAILABLE:
+        print("[!] LSTM istendi ama TensorFlow/LSTM kullanilamiyor; sadece ARIMA+BL kullanilacak.")
+
     raw_arima = {}
     raw_risk = {}
 
@@ -233,6 +237,9 @@ def forecast_weekly_returns(use_lstm=False, force_refresh=False):
                 'model': model_type,
                 'bl_return': float(bl_return),
                 'arima_return': raw_arima.get(ticker),
+                # Bilesen tahminleri tahminler tablosuna ayri kolonlarda yazilir
+                # (model_selector ARIMA / LSTM / Ensemble performansini bunlarla olcer)
+                'lstm_return': float(lstm_weekly) if lstm_weekly is not None else None,
                 'prob_up': prob_up,
                 'stop_loss': stop_loss,
             }
@@ -256,6 +263,17 @@ def forecast_weekly_returns(use_lstm=False, force_refresh=False):
     filter_forecasts_by_confidence(forecasts)
     forecasts["_market_regime"] = market_regime
     return forecasts
+
+def _optional_float(value):
+    """None/NaN/inf -> None (bilesen tahmini yoksa kolon NULL kalir)."""
+    if value is None:
+        return None
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return None
+    return value if np.isfinite(value) else None
+
 
 def save_weekly_forecasts(forecasts):
     """
@@ -315,16 +333,22 @@ def save_weekly_forecasts(forecasts):
                     prob_up = pred.get('prob_up')
                     raw_return = pred.get('raw_return', pred['return'])
                     bias_corr = pred.get('bias_correction')
+                    arima_ret = _optional_float(pred.get('arima_return'))
+                    bl_ret = _optional_float(pred.get('bl_return'))
+                    lstm_ret = _optional_float(pred.get('lstm_return'))
                     if ticker in existing_tickers:
                         # Mevcut kaydı güncelle
                         c.execute('''
                             UPDATE tahminler 
                             SET tahmini_getiri = ?, model_tipi = ?, yukselis_olasiligi = ?,
-                                ham_tahmini_getiri = ?, bias_duzeltme = ?
+                                ham_tahmini_getiri = ?, bias_duzeltme = ?,
+                                arima_tahmini_getiri = ?, bl_tahmini_getiri = ?,
+                                lstm_tahmini_getiri = ?
                             WHERE ticker = ? 
                             AND DATE(tahmin_tarihi) = ?
                             AND tahmin_horizon = ?
                         ''', (pred['return'], pred['model'], prob_up, raw_return, bias_corr,
+                              arima_ret, bl_ret, lstm_ret,
                               ticker, today_str, horizon_days))
                         skipped_count += 1
                     else:
@@ -333,10 +357,11 @@ def save_weekly_forecasts(forecasts):
                         c.execute('''
                             INSERT INTO tahminler 
                             (ticker, tahmin_tarihi, tahmin_horizon, tahmini_getiri, model_tipi,
-                             yukselis_olasiligi, ham_tahmini_getiri, bias_duzeltme)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                             yukselis_olasiligi, ham_tahmini_getiri, bias_duzeltme,
+                             arima_tahmini_getiri, bl_tahmini_getiri, lstm_tahmini_getiri)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         ''', (ticker, timestamp, horizon_days, pred['return'], pred['model'],
-                              prob_up, raw_return, bias_corr))
+                              prob_up, raw_return, bias_corr, arima_ret, bl_ret, lstm_ret))
                         saved_count += 1
                     
                 except Exception as e:
@@ -455,16 +480,22 @@ def run_weekly_forecast_job(use_lstm=False, force_refresh=False):
             from model_selector import generate_model_performance_report
             report = generate_model_performance_report(lookback_forecasts=20)
             if report is not None and not report.empty:
-                # Gerceklesen getirisi olmayan (NaN) hisseler "dusuk dogruluk" sayilmaz
-                acc = report["arima_direction_acc"]
+                # Yayinlanan (ensemble) tahminin yon dogrulugu; bilesen kolonlari olan
+                # gerceklesmis tahmin yetersizse NaN = "veri yok" ("dusuk dogruluk" sayilmaz)
+                acc = report["ensemble_direction_acc"]
                 no_data = report[acc.isna()]
                 weak = report[acc.notna() & (acc < 0.45)]
                 if len(weak) > 0:
                     print(f"\n[!] Dusuk yon dogrulugu ({len(weak)} hisse):")
                     for _, row in weak.head(5).iterrows():
-                        print(f"    {row['ticker']}: en iyi={row['best_model']}, "
-                              f"arima_acc={row['arima_direction_acc']:.0%} "
-                              f"(n={int(row['arima_count'])})")
+                        def _pct(v):
+                            return "veri yok" if pd.isna(v) else f"{v:.0%}"
+                        print(f"    {row['ticker']}: secilen={row['best_model']}, "
+                              f"ensemble={_pct(row['ensemble_direction_acc'])} "
+                              f"arima={_pct(row['arima_direction_acc'])} "
+                              f"lstm={_pct(row['lstm_direction_acc'])} "
+                              f"(n={int(row['ensemble_count'])}, "
+                              f"agirlik ARIMA/LSTM={row['arima_weight']:.2f}/{row['lstm_weight']:.2f})")
                 if len(no_data) > 0:
                     print(f"[*] Yon dogrulugu: {len(no_data)} hisse icin veri yok "
                           f"(gerceklesmis tahmin yetersiz): {', '.join(no_data['ticker'].head(5))}"

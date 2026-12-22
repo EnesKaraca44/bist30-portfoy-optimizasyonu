@@ -1,0 +1,16 @@
+{% extends '_account_base.html' %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="header">
+    <span class="logo-icon">{% if kind == 'success' %}✅{% elif kind == 'error' %}⚠️{% else %}✉️{% endif %}</span>
+    <h1>{{ title }}</h1>
+</div>
+<div class="msg msg-{{ kind }}">{{ message }}</div>
+{% if links %}
+<div class="btn-row">
+    {% for href, label in links %}
+    <a href="{{ href }}" class="btn {% if not loop.first %}btn-secondary{% endif %}">{{ label }}</a>
+    {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

@@ -13,94 +13,98 @@ warnings.filterwarnings('ignore')
 
 from config import DB_PATH as DB_NAME
 from utils.dates import add_business_days
+from db.schema import ensure_tahminler_schema
 
 def setup_performance_tables():
-    """Performans takip tablolarını oluşturur."""
+    """
+    Performans takip tablolarını oluşturur / günceller.
+
+    Şema (bileşen tahmin kolonları dahil) ve idempotent migrasyon
+    db.schema.ensure_tahminler_schema içindedir; sürüm app_meta'ya yazılır.
+    """
     conn = sqlite3.connect(DB_NAME, timeout=30.0)
-    conn.execute('PRAGMA journal_mode=WAL')
-    c = conn.cursor()
-    
-    c.execute('''
-        CREATE TABLE IF NOT EXISTS tahminler (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            ticker TEXT NOT NULL,
-            tahmin_tarihi TEXT NOT NULL,
-            tahmin_horizon INTEGER NOT NULL,
-            tahmini_getiri REAL,
-            gerceklesen_getiri REAL,
-            tahmin_hatasi REAL,
-            model_tipi TEXT,
-            yukselis_olasiligi REAL,
-            UNIQUE(ticker, tahmin_tarihi, tahmin_horizon)
-        )
-    ''')
+    try:
+        conn.execute('PRAGMA journal_mode=WAL')
+        ensure_tahminler_schema(conn)
+    finally:
+        conn.close()
 
-    # Migrasyon: eski veritabanlarında yukselis_olasiligi kolonu olmayabilir
-    c.execute("PRAGMA table_info(tahminler)")
-    existing_cols = {row[1] for row in c.fetchall()}
-    if 'yukselis_olasiligi' not in existing_cols:
-        c.execute("ALTER TABLE tahminler ADD COLUMN yukselis_olasiligi REAL")
-    if 'ham_tahmini_getiri' not in existing_cols:
-        c.execute("ALTER TABLE tahminler ADD COLUMN ham_tahmini_getiri REAL")
-    if 'bias_duzeltme' not in existing_cols:
-        c.execute("ALTER TABLE tahminler ADD COLUMN bias_duzeltme REAL")
 
-    conn.commit()
-    conn.close()
+def _clean_optional_return(value):
+    """None/NaN/inf -> None, aksi halde float (bileşen tahminleri için)."""
+    if value is None:
+        return None
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not np.isfinite(value):
+        return None
+    return value
 
-def save_forecast(ticker, forecast_date, horizon_days, predicted_return, actual_return=None, model_type='ARIMA', conn=None):
+
+_SAVE_FORECAST_SQL = '''
+    INSERT OR REPLACE INTO tahminler
+    (ticker, tahmin_tarihi, tahmin_horizon, tahmini_getiri,
+     gerceklesen_getiri, tahmin_hatasi, model_tipi,
+     arima_tahmini_getiri, bl_tahmini_getiri, lstm_tahmini_getiri)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+'''
+
+
+def save_forecast(ticker, forecast_date, horizon_days, predicted_return, actual_return=None,
+                  model_type='ARIMA', conn=None, arima_return=None, lstm_return=None,
+                  bl_return=None):
     """
     Tahmin kaydını veritabanına kaydeder.
-    
+
     Args:
         ticker: Hisse sembolü
         forecast_date: Tahmin tarihi (ISO format string)
-        horizon_days: Tahmin ufku (gün)
-        predicted_return: Tahmini getiri
+        horizon_days: Tahmin ufku (iş günü)
+        predicted_return: Tahmini getiri (yayınlanan / ensemble tahmini)
         actual_return: Gerçekleşen getiri (opsiyonel)
-        model_type: Model tipi (ARIMA, LSTM, Ensemble)
+        model_type: Model tipi (ARIMA, LSTM, Ensemble, ARIMA+BL+LSTM ...)
         conn: Mevcut veritabanı bağlantısı (opsiyonel)
+        arima_return / lstm_return / bl_return: Bileşen model tahminleri (opsiyonel).
+            model_selector ARIMA / LSTM / Ensemble performansını bunlardan ölçer.
     """
     should_close = False
     if conn is None:
         conn = sqlite3.connect(DB_NAME, timeout=30.0)
         conn.execute('PRAGMA journal_mode=WAL')
         should_close = True
-    
+
+    error = None
+    if actual_return is not None and predicted_return is not None:
+        error = abs(actual_return - predicted_return)
+
+    params = (
+        ticker, forecast_date, horizon_days, predicted_return, actual_return, error, model_type,
+        _clean_optional_return(arima_return),
+        _clean_optional_return(bl_return),
+        _clean_optional_return(lstm_return),
+    )
+
     try:
-        error = None
-        if actual_return is not None and predicted_return is not None:
-            error = abs(actual_return - predicted_return)
-        
-        c = conn.cursor()
-        c.execute('''
-            INSERT OR REPLACE INTO tahminler 
-            (ticker, tahmin_tarihi, tahmin_horizon, tahmini_getiri, 
-             gerceklesen_getiri, tahmin_hatasi, model_tipi)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        ''', (ticker, forecast_date, horizon_days, predicted_return, actual_return, error, model_type))
-        conn.commit()
-    except sqlite3.OperationalError as e:
-        if 'locked' in str(e).lower():
-            time.sleep(0.5)
-            # Retry once
+        for attempt in range(3):
             try:
-                c.execute('''
-                    INSERT OR REPLACE INTO tahminler 
-                    (ticker, tahmin_tarihi, tahmin_horizon, tahmini_getiri, 
-                     gerceklesen_getiri, tahmin_hatasi, model_tipi)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
-                ''', (ticker, forecast_date, horizon_days, predicted_return, actual_return, error, model_type))
+                conn.execute(_SAVE_FORECAST_SQL, params)
                 conn.commit()
-            except:
-                pass
-    except Exception as e:
+                break
+            except sqlite3.OperationalError as e:
+                msg = str(e).lower()
+                if 'no column named' in msg and attempt < 2:
+                    # Eski şema: eksik bileşen kolonlarını ekle ve tekrar dene
+                    ensure_tahminler_schema(conn)
+                    continue
+                if 'locked' in msg and attempt < 2:
+                    time.sleep(0.5)
+                    continue
+                raise
+    finally:
         if should_close:
             conn.close()
-        raise
-    
-    if should_close:
-        conn.close()
 
 def backfill_actuals_for_ticker(ticker, horizon_days=5, lookback_days=30):
     """
@@ -245,7 +249,14 @@ def backfill_actuals_for_ticker(ticker, horizon_days=5, lookback_days=30):
                     
                     # Gerçekleşen getiriyi hesapla
                     actual_return = float((end_price / start_price) - 1)
-                    error = abs(actual_return - row['tahmini_getiri'])
+                    # Ensemble tahmini NULL olabilir; gerceklesen getiri yine de doldurulur.
+                    # Model bazli hatalar (ARIMA / LSTM) model_selector'da bilesen
+                    # kolonlarindan hesaplanir.
+                    predicted = row['tahmini_getiri']
+                    error = (
+                        abs(actual_return - float(predicted))
+                        if predicted is not None and not pd.isna(predicted) else None
+                    )
                     
                     updates.append((actual_return, error, row['id']))
                 except Exception as e:
@@ -339,28 +350,43 @@ def get_performance_metrics(ticker, start_date=None, end_date=None):
         'direction_accuracy': float(accuracy)
     }
 
-def check_horizon_status(ticker, forecast_date, horizon_days):
+def business_days_remaining(target_date, today=None):
+    """
+    Bugünden hedef tarihe kalan iş günü sayısı: (today, target_date] aralığındaki
+    hafta içi günler. Hedef bugün veya geçmişteyse 0. Hedef tarih backfill ile aynı
+    şekilde ``add_business_days`` ile bulunur; böylece "hazır" kararı tutarlıdır.
+    """
+    today = today or datetime.now().date()
+    if target_date <= today:
+        return 0
+    return int(np.busday_count(today + timedelta(days=1), target_date + timedelta(days=1)))
+
+
+def check_horizon_status(ticker, forecast_date, horizon_days, today=None):
     """
     Horizon doldu mu kontrol et.
-    
+
+    Hedef tarih = tahmin tarihi + horizon İŞ GÜNÜ (backfill_actuals_for_ticker ile
+    aynı ``add_business_days`` yardımcısı). Kalan süre de iş günü olarak verilir.
+
     Returns:
-        dict: {'ready': bool, 'days_remaining': int, 'message': str}
+        dict: {'ready': bool, 'days_remaining': int, 'target_date': str, 'message': str}
     """
-    today = datetime.now().date()
+    today = today or datetime.now().date()
     forecast_dt = pd.to_datetime(forecast_date).date()
-    target_date = forecast_dt + timedelta(days=horizon_days)
-    
-    days_remaining = (target_date - today).days
-    
-    if days_remaining <= 0:
+    target_date = add_business_days(forecast_dt, int(horizon_days))
+
+    if target_date <= today:
         return {
             'ready': True,
             'days_remaining': 0,
+            'target_date': target_date.isoformat(),
             'message': 'Horizon doldu, doğrulama yapılabilir.'
         }
-    else:
-        return {
-            'ready': False,
-            'days_remaining': days_remaining,
-            'message': f'Horizon henüz dolmadı. {days_remaining} işlem günü kaldı.'
-        }
+    days_remaining = business_days_remaining(target_date, today)
+    return {
+        'ready': False,
+        'days_remaining': days_remaining,
+        'target_date': target_date.isoformat(),
+        'message': f'Horizon henüz dolmadı. {days_remaining} işlem günü kaldı.'
+    }

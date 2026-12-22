@@ -44,7 +44,13 @@ def smoke_imports():
         "utils.dates",
         "services.charts",
         "services.helpers",
+        "routes",
         "routes.views",
+        "routes.pages",
+        "routes.auth_routes",
+        "routes.optimize",
+        "routes.forecast_summary",
+        "routes.ipo",
         "weekly_forecast",
         "performance_tracker",
     )

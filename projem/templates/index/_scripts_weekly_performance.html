@@ -1,0 +1,345 @@
+        // Global variable to store performance data for modal access
+        let globalPerformanceDetails = [];
+
+        function perfStatusPill(text, type) {
+            return `<span class="perf-status-pill perf-status-pill--${type}">${text}</span>`;
+        }
+
+        async function loadPortfolioPerformanceMetrics() {
+            const tableContainer = document.getElementById('portfolioPerformanceTableContainer');
+
+            // Metrics display elements
+            const totalText = document.getElementById('totalForecastsMetric');
+            const accuracyText = document.getElementById('accuracyMetric');
+            const correctText = document.getElementById('correctPredictionsMetric');
+            const errorText = document.getElementById('avgErrorMetric');
+            const cumulativeDiffText = document.getElementById('cumulativeDiffMetric');
+
+            if (!tableContainer) return;
+
+            const perfLoader = document.getElementById('performanceTableLoader');
+            if (perfLoader) perfLoader.style.display = 'block';
+
+            try {
+                const response = await fetch('/api/portfolio_performance');
+                const data = await response.json();
+
+                if (perfLoader) perfLoader.style.display = 'none';
+
+                if (!data.success || !data.details) {
+                    tableContainer.innerHTML = `<p style="padding: 40px; text-align: center; color: var(--text-muted);">${data.message || 'Veri bulunamadı.'}</p>`;
+                    return;
+                }
+
+                // Update Overview Metrics
+                if (data.general) {
+                    const g = data.general;
+                    totalText.innerText = g.total_forecasts || 0;
+                    const rateCandidates = [
+                        { key: 'benchmark_beat_rate', label: 'Benchmark Geçme Oranı', value: g.overall_success_rate || 0 },
+                        { key: 'market_direction_rate', label: 'Piyasa Yön Doğruluğu', value: g.market_direction_rate || 0 },
+                        { key: 'alpha_direction_rate', label: 'Alpha Yön Doğruluğu', value: g.alpha_direction_rate || 0 }
+                    ];
+                    const topRate = rateCandidates.reduce((best, cur) => cur.value > best.value ? cur : best, rateCandidates[0]);
+                    accuracyText.innerText = topRate.value + '%';
+                    const accuracyLabel = document.getElementById('accuracyMetricLabel');
+                    if (accuracyLabel) accuracyLabel.innerText = topRate.label;
+                    correctText.innerText = g.benchmark_beats || 0;
+                    errorText.innerText = '%' + (g.avg_error || 0).toFixed(2);
+
+                    // cumulative_diff bazı eski API sürümlerinde yok; güvenli kontrol yap.
+                    const cd = typeof g.cumulative_diff === 'number' ? g.cumulative_diff : null;
+                    if (cd !== null) {
+                        const sign = cd > 0 ? '+' : '';
+                        cumulativeDiffText.innerText = sign + cd.toFixed(2) + '%';
+                    } else {
+                        cumulativeDiffText.innerText = '-%';
+                    }
+                }
+
+                // Store in global variable for modal
+                window.globalPerformanceDetails = data.details;
+
+                // Render Table
+                let html = `
+                    <table class="perf-table">
+                        <thead>
+                            <tr>
+                                <th>Tarih</th>
+                                <th>Portföy Tahmini</th>
+                                <th>Portföy Gerçekleşen</th>
+                                <th>Benchmark</th>
+                                <th>Alpha</th>
+                                <th>Piyasa Yönü</th>
+                                <th>Benchmark Geçildi mi?</th>
+                                <th>Alpha Yönü</th>
+                                <th>Durum</th>
+                                <th>Ağırlıklar</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                `;
+
+                data.details.forEach((row, idx) => {
+                    const isCompleted = row.status === 'completed';
+                    const alphaComp = isCompleted && row.alpha !== null ? (row.alpha > 0 ? '+' : '') + row.alpha.toFixed(2) + '%' : '-';
+                    const alphaDirection = isCompleted ? perfStatusPill(row.direction_correct ? 'Doğru' : 'Yanlış', row.direction_correct ? 'ok' : 'bad') : perfStatusPill('-', 'neutral');
+                    const marketDirection = isCompleted && row.market_direction_correct !== null ? perfStatusPill(row.market_direction_correct ? 'Doğru' : 'Yanlış', row.market_direction_correct ? 'ok' : 'bad') : perfStatusPill('-', 'neutral');
+                    const beatBenchmark = isCompleted && row.beat_benchmark !== null ? perfStatusPill(row.beat_benchmark ? 'Evet' : 'Hayır', row.beat_benchmark ? 'ok' : 'bad') : perfStatusPill('-', 'neutral');
+                    const statusText = isCompleted ? 'Tamamlandı' : `Bekliyor (${row.horizon} gün)`;
+                    const statusPill = perfStatusPill(statusText, isCompleted ? 'ok' : 'pending');
+                    const rowClass = isCompleted ? '' : 'perf-row--pending';
+
+                    html += `
+                        <tr class="${rowClass}">
+                            <td style="font-weight: 600;">${row.date}</td>
+                            <td class="delta-plus">+${row.predicted.toFixed(2)}%</td>
+                            <td class="${row.actual > 0 ? 'delta-plus' : 'delta-minus'}">${isCompleted ? (row.actual > 0 ? '+' : '') + row.actual.toFixed(2) + '%' : '<span style="color:var(--text-muted);font-style:italic;">Bekleniyor</span>'}</td>
+                            <td>${isCompleted ? (row.benchmark > 0 ? '+' : '') + row.benchmark.toFixed(2) + '%' : '-'}</td>
+                            <td class="${row.alpha > 0 ? 'delta-plus' : 'delta-minus'}">${alphaComp}</td>
+                            <td>${marketDirection}</td>
+                            <td>${beatBenchmark}</td>
+                            <td>${alphaDirection}</td>
+                            <td>${statusPill}</td>
+                            <td style="text-align: center;">
+                                <button type="button" onclick="event.stopPropagation(); openWeightsModal(${idx});" class="perf-btn-weights">Göster</button>
+                            </td>
+                        </tr>
+                    `;
+                });
+
+                html += '</tbody></table>';
+                tableContainer.innerHTML = html;
+
+            } catch (error) {
+                if (perfLoader) perfLoader.style.display = 'none';
+                tableContainer.innerHTML = `<p style="padding: 40px; text-align: center; color: var(--danger);">Veri yüklenirken hata: ${error.message}</p>`;
+            }
+        }
+
+        // New Helper: Weights Modal (Renamed and Scope Fixed)
+
+        function openWeightsModal(index) {
+            console.log("Opening modal for index:", index);
+            const data = window.globalPerformanceDetails[index];
+            if (!data) {
+                console.error("Data not found for index:", index, window.globalPerformanceDetails);
+                alert("Veri yüklenemedi. Lütfen sayfayı yenileyin.");
+                return;
+            }
+            if (!data.weights) {
+                alert("Bu kayıt için ağırlık verisi bulunamadı.");
+                return;
+            }
+
+            showWeightsModal(data.weights, data.date);
+        }
+
+        function showWeightsModal(weights, date) {
+            if (!weights) { alert("Ağırlık verisi bulunamadı."); return; }
+
+            // portfolioDetailModal kullan (Başarı Karnesi için)
+            const modalEl = document.getElementById('portfolioDetailModal');
+            if (!modalEl) return;
+
+            document.getElementById('portfolioModalTitle').innerText = date + ' Tarihli Portföy Ağırlıkları';
+
+            const sortedWeights = Object.entries(weights)
+                .filter(([k, v]) => v > 0.001)
+                .sort((a, b) => b[1] - a[1]);
+
+            document.getElementById('modalStockCount').innerText = sortedWeights.length;
+            document.getElementById('modalTopWeight').innerText = sortedWeights.length > 0
+                ? (sortedWeights[0][1] * 100).toFixed(1) + '%' : '-';
+            document.getElementById('modalDate').innerText = date;
+
+            const maxWeight = sortedWeights.length > 0 ? sortedWeights[0][1] : 1;
+            let tableHtml = '';
+            for (const [ticker, weight] of sortedWeights) {
+                const barWidth = (weight / maxWeight) * 100;
+                tableHtml += `
+                    <tr>
+                        <td><strong>${ticker}</strong></td>
+                        <td>${(weight * 100).toFixed(2)}%</td>
+                        <td>
+                            <div class="weight-bar" style="width: ${barWidth}%;"></div>
+                        </td>
+                    </tr>
+                `;
+            }
+            document.getElementById('portfolioWeightsTableBody').innerHTML = tableHtml;
+
+            modalEl.style.display = 'flex';
+        }
+
+        function formatWeeklyDateLabel(dateStr, status) {
+            if (!dateStr) return '—';
+            try {
+                const d = new Date(dateStr + 'T12:00:00');
+                const formatted = d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
+                const suffix = status === 'pending' ? ' (Bekliyor)' : ' (Gerçekleşti)';
+                return formatted + suffix;
+            } catch (e) { return dateStr + (status === 'pending' ? ' (Bekliyor)' : ''); }
+        }
+
+        function renderWeeklyPortfolio(portfolioData) {
+            if (!portfolioData || !portfolioData.weights) return;
+            const periodEl = document.getElementById('weeklyForecastPeriodText');
+            if (periodEl && portfolioData.date) {
+                try {
+                    const d = new Date(portfolioData.date + 'T12:00:00');
+                    const formatted = d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
+                    periodEl.innerText = `${formatted} haftası tahmini (5 iş günü)`;
+                } catch (e) { periodEl.innerText = portfolioData.date + ' haftası tahmini'; }
+            }
+            const predSign = portfolioData.predicted >= 0 ? '+' : '';
+            document.getElementById('portfolioExpectedReturn').innerText = `Beklenen Getiri: ${predSign}${portfolioData.predicted}%`;
+
+            const riskBox = document.getElementById('portfolioRiskMetrics');
+            const varEl = document.getElementById('portfolioVarValue');
+            const probEl = document.getElementById('portfolioProbUpValue');
+            const volEl = document.getElementById('portfolioVolValue');
+            if (riskBox && varEl && probEl && volEl) {
+                const hasRisk = portfolioData.var_95 != null || portfolioData.probability_up != null;
+                riskBox.style.display = hasRisk ? 'block' : 'none';
+                if (portfolioData.var_95 != null) {
+                    varEl.innerText = `En kötü senaryoda ~%${Math.abs(portfolioData.var_95).toFixed(2)} kayıp`;
+                } else {
+                    varEl.innerText = '—';
+                }
+                if (portfolioData.probability_up != null) {
+                    const p = portfolioData.probability_up;
+                    probEl.style.color = p >= 55 ? 'var(--success)' : (p <= 45 ? 'var(--danger)' : 'var(--warning)');
+                    probEl.innerText = `%${p.toFixed(0)}`;
+                } else {
+                    probEl.innerText = '—';
+                }
+                if (portfolioData.portfolio_vol != null) {
+                    volEl.innerText = `%${portfolioData.portfolio_vol.toFixed(2)}`;
+                } else {
+                    volEl.innerText = '—';
+                }
+            }
+
+            const chartData = portfolioData.weights;
+            drawPieChart(chartData, 'portfolioWeightsChart');
+            const topPicks = Object.entries(chartData)
+                .filter(([k, v]) => v > 0.03)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 8);
+            document.getElementById('topPicksList').innerHTML = topPicks.map(([k, v]) =>
+                `<li><strong>${k}</strong>: %${(v * 100).toFixed(1)} ağırlık</li>`
+            ).join('');
+        }
+
+        function switchWeeklyPortfolio(indexStr) {
+            const idx = parseInt(indexStr);
+            if (window.globalWeeklyPortfolios && window.globalWeeklyPortfolios[idx] && window.globalWeeklyPortfolios[idx].weights) {
+                renderWeeklyPortfolio(window.globalWeeklyPortfolios[idx]);
+            }
+        }
+
+        async function loadWeeklyForecasts() {
+            const listDiv = document.getElementById('weeklyTickerList');
+            const loadingDiv = document.getElementById('weeklyLoading');
+            const aiSection = document.getElementById('weeklyAiModel');
+            const tickerHeader = document.getElementById('tickerPredictionsHeader');
+            if (!listDiv || !loadingDiv) return;
+
+            loadingDiv.style.display = 'block';
+            listDiv.innerHTML = '';
+            if (aiSection) aiSection.style.display = 'none';
+            if (tickerHeader) tickerHeader.style.display = 'none';
+
+            try {
+                const response = await fetch('/api/forecast_summary');
+                const data = await response.json();
+
+                const portResponse = await fetch('/api/portfolio_performance');
+                if (portResponse.status === 401) {
+                    loadingDiv.style.display = 'none';
+                    listDiv.innerHTML = '<p style="padding: 20px; text-align: center; color: var(--danger);">Haftalık tahminleri görmek için <a href="/login">giriş yapın</a>.</p>';
+                    return;
+                }
+                const portData = await portResponse.json();
+
+                loadingDiv.style.display = 'none';
+
+                // Gelecek hafta tahmini (pending) önce, geçmiş (completed) sonra; her grupta tarih desc
+                window.globalWeeklyPortfolios = (portData.details || []).sort((a, b) => {
+                    if (a.status !== b.status) return a.status === 'pending' ? -1 : 1;
+                    return (b.date || '').localeCompare(a.date || '');
+                });
+                const selectEl = document.getElementById('weeklyPortfolioSelect');
+                if (selectEl && window.globalWeeklyPortfolios.length > 0) {
+                    selectEl.innerHTML = window.globalWeeklyPortfolios.map((d, i) => {
+                        const label = formatWeeklyDateLabel(d.date, d.status);
+                        return `<option value="${i}">${label}</option>`;
+                    }).join('');
+                }
+
+                // Render AI Portfolio Recommendation - En güncel hafta
+                const latest = portData.latest_portfolio || (window.globalWeeklyPortfolios && window.globalWeeklyPortfolios[0]);
+                if (portData.success && latest && latest.weights) {
+                    aiSection.style.display = 'block';
+                    renderWeeklyPortfolio(latest);
+                }
+
+                if (data.success && data.summary) {
+                    tickerHeader.style.display = 'block';
+                    let html = '<div class="widget-grid">';
+                    for (const [ticker, summary] of Object.entries(data.summary)) {
+                        const isSuccess = summary.success_rate > 50;
+                        let probBadge = '';
+                        if (summary.probability_up !== null && summary.probability_up !== undefined) {
+                            const p = summary.probability_up;
+                            const probColor = p >= 55 ? 'var(--success)' : (p <= 45 ? 'var(--danger)' : 'var(--warning)');
+                            const probLabel = p >= 55 ? 'Yükseliş' : (p <= 45 ? 'Düşüş' : 'Nötr');
+                            probBadge = `
+                                <div style="margin-top: 8px;">
+                                    <div style="font-size: 0.75em; color: var(--text-muted);">Bu Hafta Yükseliş Olasılığı</div>
+                                    <div style="font-weight: 700; color: ${probColor};">%${p.toFixed(0)} <span style="font-size: 0.75em; font-weight: 500;">(${probLabel})</span></div>
+                                </div>
+                            `;
+                        }
+                        let returnBadge = '';
+                        if (summary.predicted_return !== null && summary.predicted_return !== undefined) {
+                            const ret = summary.predicted_return;
+                            const retColor = ret >= 0 ? 'var(--success)' : 'var(--danger)';
+                            const retSign = ret >= 0 ? '+' : '';
+                            returnBadge = `
+                                <div style="margin-top: 8px;">
+                                    <div style="font-size: 0.75em; color: var(--text-muted);">Tahmini Getiri (${summary.latest_date || 'Haftalık'})</div>
+                                    <div style="font-weight: 700; color: ${retColor};">${retSign}%${ret.toFixed(2)}</div>
+                                </div>
+                            `;
+                        }
+                        html += `
+                            <div class="metric-card" style="border: 1px solid var(--border-color);">
+                                <div style="display:flex; justify-content: space-between;">
+                                    <strong>${ticker}</strong>
+                                    <span style="font-size: 0.8em; color: var(--text-muted);">Haftalık</span>
+                                </div>
+                                ${returnBadge}
+                                ${probBadge}
+                                <div style="margin-top: 8px;">
+                                    <div style="font-size: 0.75em; color: var(--text-muted);">Tahmin Başarısı</div>
+                                    <div style="font-weight: 700; color: ${isSuccess ? 'var(--success)' : 'var(--warning)'};">%${summary.success_rate}</div>
+                                </div>
+                                <div style="margin-top: 8px; font-size: 0.8em; color: var(--text-secondary);">
+                                    Ort. Hata: %${summary.avg_error}
+                                </div>
+                            </div>
+                        `;
+                    }
+                    html += '</div>';
+                    listDiv.innerHTML = html;
+                } else {
+                    listDiv.innerHTML = '<p style="padding: 20px; text-align: center; color: var(--danger);">Hisse tahmin verisi bulunamadı.</p>';
+                }
+
+            } catch (error) {
+                loadingDiv.style.display = 'none';
+                listDiv.innerHTML = '<p style="padding: 20px; text-align: center; color: var(--danger);">Veri çekme hatası oluştu.</p>';
+            }
+        }

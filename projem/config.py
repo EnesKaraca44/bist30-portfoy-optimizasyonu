@@ -14,7 +14,7 @@ PROJECT_ROOT = os.path.dirname(BASE_DIR)
 DB_PATH = os.environ.get("MPT_DB_PATH") or os.path.join(PROJECT_ROOT, "mpt_veritabani.db")
 DB_NAME = DB_PATH  # geriye dönük uyumluluk
 
-LSTM_MODELS_DIR = os.path.join(PROJECT_ROOT, "lstm_models")
+LSTM_MODELS_DIR = os.environ.get("LSTM_MODELS_DIR") or os.path.join(PROJECT_ROOT, "lstm_models")
 
 BIST30_TICKERS = [
     "AEFES.IS", "AKBNK.IS", "ASELS.IS", "ASTOR.IS", "BIMAS.IS", "DSTKF.IS",
@@ -48,7 +48,8 @@ USE_EVDS_INTEREST = True
 EVDS_API_KEY = os.environ.get("EVDS_API_KEY", "")
 EVDS_POLICY_RATE_SERIES = "TP.APIFON4"  # TCMB agirlikli ortalama fonlama (politika faizi)
 
-SECRET_KEY_FILE = os.path.join(BASE_DIR, ".secret_key")
+# Docker gibi salt-okunur kurulumlarda yazilabilir bir yol verilebilir (ör. /data/.secret_key)
+SECRET_KEY_FILE = os.environ.get("SECRET_KEY_FILE") or os.path.join(BASE_DIR, ".secret_key")
 
 
 def _load_or_create_secret_key():

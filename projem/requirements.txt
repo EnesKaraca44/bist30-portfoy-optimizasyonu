@@ -8,6 +8,8 @@ flask-bcrypt>=1.0.1,<2
 werkzeug>=3.1,<4
 python-dotenv>=1.0,<2
 requests>=2.32,<3
+# Uretim WSGI sunucusu (python wsgi.py) — Windows + Linux
+waitress>=3.0.1,<4
 
 # Veri ve modelleme
 pandas>=3.0,<4

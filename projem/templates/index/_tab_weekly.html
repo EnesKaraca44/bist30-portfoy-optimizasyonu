@@ -1,0 +1,109 @@
+                <!-- SECTION: WEEKLY FORECASTS -->
+                <div id="tab-weekly" class="dashboard-section">
+                    <div class="section-divider">
+                        <span class="section-title">📅 Haftalık Piyasa Beklentileri</span>
+                    </div>
+
+                    {% if not user.is_authenticated %}
+                    <!-- GİRİŞ KAPISI: Giriş yapmamış kullanıcılar -->
+                    <div id="weeklyLoginGate" class="tool-card"
+                        style="max-width: 500px; margin: 0 auto; padding: 48px; text-align: center; border: 1px solid var(--border-color); border-radius: 20px;">
+                        <div style="font-size: 4em; margin-bottom: 16px;">📅</div>
+                        <h2 style="margin-bottom: 12px; color: var(--text-primary);">Haftalık AI Portföy Tahmini</h2>
+                        <p style="color: var(--text-secondary); margin-bottom: 24px; line-height: 1.6;">
+                            Modelimizin BIST30 için oluşturduğu haftalık portföy önerilerini görün. <strong>İlk hafta
+                                ücretsiz!</strong>
+                        </p>
+                        <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
+                            <a href="/login" class="hero-btn hero-btn-primary" style="text-decoration: none;">Giriş
+                                Yap</a>
+                            <a href="/register" class="hero-btn hero-btn-secondary" style="text-decoration: none;">Kayıt
+                                Ol</a>
+                        </div>
+                    </div>
+                    {% else %}
+                    <div class="info-box"
+                        style="background: var(--bg-secondary); border-left: 4px solid var(--accent-primary); padding: 16px; margin-bottom: 16px; border-radius: 8px;">
+                        <p style="font-size: 0.9em; color: var(--text-secondary);">
+                            <strong>Bilgi:</strong> Bu bölüm, modelimizin BIST30 hisseleri için en son oluşturduğu
+                            haftalık getiri tahminlerini içerir. Veriler her hafta başında (Pazartesi) güncellenir.
+                        </p>
+                    </div>
+                    <div id="weeklyMacroBanner" class="info-box"
+                        style="display:none; background: rgba(99,102,241,0.08); border-left: 4px solid #6366f1; padding: 14px 16px; margin-bottom: 24px; border-radius: 8px;">
+                        <div style="font-size:0.95em; color:var(--text-muted); margin-bottom:6px;">Bu haftanın piyasa ortamı</div>
+                        <div id="weeklyMacroBannerText" style="font-weight:600; font-size:1.05em; color:var(--text-primary); line-height:1.5;">—</div>
+                    </div>
+                    <div id="weeklyForecastContent" class="tool-card"
+                        style="min-height: 480px; padding: 32px; border: 1px solid var(--border-color); box-shadow: var(--shadow-md);">
+                        <div id="weeklyLoading" class="loading"
+                            style="padding: 100px; text-align: center; color: var(--text-muted); display: block;">
+                            ⏳ Veriler yükleniyor...
+                        </div>
+
+                        <!-- AI PORTFOLIO RECOMMENDATION SECTION -->
+                        <div id="weeklyAiModel"
+                            style="display: none; margin-bottom: 40px; padding: 24px; background: var(--bg-secondary); border-radius: 16px; border: 1px solid var(--accent-primary);">
+                            <div id="weeklyForecastPeriodBanner"
+                                style="margin-bottom: 20px; padding: 14px 18px; background: rgba(14, 165, 233, 0.08); border-radius: 12px; border-left: 4px solid var(--accent-primary);">
+                                <div style="font-size: 0.85em; color: var(--text-muted); margin-bottom: 4px;">📅
+                                    Görüntülenen tahmin dönemi</div>
+                                <div id="weeklyForecastPeriodText"
+                                    style="font-weight: 700; font-size: 1.1em; color: var(--text-primary);">—</div>
+                            </div>
+                            <div
+                                style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px;">
+                                <h3 style="margin: 0; color: var(--accent-primary);">🎯 Haftalık AI Model Portföyü</h3>
+                                <div style="display: flex; align-items: center; gap: 12px;">
+                                    <label style="font-size: 0.9em; color: var(--text-secondary);">Hafta seç:</label>
+                                    <select id="weeklyPortfolioSelect" onchange="switchWeeklyPortfolio(this.value)"
+                                        class="styled-select" style="padding: 6px 12px; min-width: 200px;">
+                                        <option value="0">En güncel</option>
+                                    </select>
+                                </div>
+                                <div id="portfolioExpectedReturn" class="delta-plus"
+                                    style="font-weight: 700; font-size: 1.2em;"></div>
+                            </div>
+                            <div id="portfolioRiskMetrics"
+                                style="display: none; margin-bottom: 16px; padding: 12px 16px; background: rgba(239, 68, 68, 0.06); border-radius: 10px; border-left: 3px solid var(--danger); font-size: 0.9em;">
+                                <div style="display: flex; flex-wrap: wrap; gap: 20px;">
+                                    <div>
+                                        <div style="font-size: 0.75em; color: var(--text-muted);">1 Haftalık VaR (%95)</div>
+                                        <div id="portfolioVarValue" style="font-weight: 700; color: var(--danger);">—</div>
+                                    </div>
+                                    <div>
+                                        <div style="font-size: 0.75em; color: var(--text-muted);">Portföy Yükseliş Olasılığı</div>
+                                        <div id="portfolioProbUpValue" style="font-weight: 700; color: var(--success);">—</div>
+                                    </div>
+                                    <div>
+                                        <div style="font-size: 0.75em; color: var(--text-muted);">Portföy Volatilitesi</div>
+                                        <div id="portfolioVolValue" style="font-weight: 700;">—</div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div id="portfolioRecommendationContent" class="weekly-portfolio-grid">
+                                <div id="portfolioWeightsChart" class="pie-chart-container"></div>
+                                <div id="portfolioRecommendationInfo"
+                                    style="font-size: 0.9em; color: var(--text-secondary); line-height: 1.6;">
+                                    <p>Haftalık bültenimiz, BIST30 hisseleri arasından en yüksek Sharpe Oranı ve düşük
+                                        volatilite kümelenmesi gösterenleri seçerek bu portföyü oluşturur.</p>
+                                    <ul id="topPicksList" style="margin-top: 12px; padding-left: 20px;"></ul>
+                                    <div
+                                        style="margin-top: 16px; padding: 12px 14px; background: rgba(14,165,233,0.06); border-radius: 10px; border-left: 3px solid var(--accent-primary); font-size: 0.88em; color: var(--text-secondary);">
+                                        <strong>Neden 30 değil?</strong> Model, BIST30 içinden Sharpe oranını en yüksek
+                                        yapan hisselere yoğunlaşır. Düşük getiri/yüksek risk öngörülen hisseler otomatik
+                                        olarak sıfır ağırlık alır. Bu, gerçek portföy yönetiminde kullanılan standart
+                                        bir optimizasyon yaklaşımıdır.
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <h3 id="tickerPredictionsHeader"
+                            style="margin-bottom: 20px; color: var(--text-primary); display: none;">📉 Hisse Bazlı
+                            Beklentiler</h3>
+                        <div id="weeklyTickerList"></div>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>

@@ -30,6 +30,7 @@
             color: var(--text-main);
             min-height: 100vh;
             display: flex;
+            flex-direction: column;
             align-items: center;
             justify-content: center;
             padding: 24px;
@@ -118,6 +119,30 @@
             font-size: 0.8em;
             color: var(--text-muted);
             margin-top: 6px;
+        }
+
+        .consent {
+            display: flex;
+            gap: 10px;
+            align-items: flex-start;
+            font-size: 0.88em;
+            color: var(--text-muted);
+            line-height: 1.5;
+        }
+
+        .consent input {
+            margin-top: 4px;
+            flex-shrink: 0;
+        }
+
+        .consent a {
+            color: var(--primary);
+            font-weight: 600;
+            text-decoration: none;
+        }
+
+        .consent a:hover {
+            text-decoration: underline;
         }
 
         .submit-btn {
@@ -215,6 +240,17 @@
                     autocomplete="new-password">
             </div>
 
+            <div class="form-group">
+                <label class="consent" for="terms_accept" style="display: flex; text-transform: none; letter-spacing: 0; font-weight: 400;">
+                    <input type="checkbox" id="terms_accept" name="terms_accept" value="1" required>
+                    <span>
+                        <a href="/kvkk" target="_blank" rel="noopener">KVKK Aydınlatma Metni</a>'ni okudum ve
+                        <a href="/kullanim-kosullari" target="_blank" rel="noopener">Kullanım Koşulları</a>'nı
+                        kabul ediyorum.
+                    </span>
+                </label>
+            </div>
+
             <button type="submit" class="submit-btn">Kayıt Ol</button>
         </form>
 
@@ -224,6 +260,7 @@
             <a href="/" class="back-to-site">← Ana Sayfaya Dön</a>
         </div>
     </div>
+    {% include '_legal_footer.html' %}
 </body>
 
 </html>

@@ -9,13 +9,13 @@ import yfinance as yf
 
 warnings.filterwarnings("ignore")
 
+# lstm_forecast TensorFlow yoksa da import edilir; LSTM_AVAILABLE TF durumunu tasir
+# (TF yoksa USE_LSTM=True olsa bile LSTM ensemble atlanir).
 try:
-    from lstm_forecast import forecast_lstm
-    LSTM_AVAILABLE = True
-except ImportError:
+    from lstm_forecast import forecast_lstm, LSTM_AVAILABLE
+except Exception:
     LSTM_AVAILABLE = False
     forecast_lstm = None
-    ensemble_forecast = None
 
 try:
     from feature_engineering import prepare_exogenous_features_for_arima, prepare_rolling_exogenous_for_arima
@@ -203,6 +203,8 @@ def run_bist30_ml_batch():
         bl_returns = clip_period_series(bl_returns, months)
         final_forecasts = bl_returns.to_dict()
 
+        if USE_LSTM and not LSTM_AVAILABLE and months == HORIZON_MONTHS[0]:
+            print("[!] USE_LSTM acik ama TensorFlow/LSTM kullanilamiyor; sadece ARIMA+BL kullanilacak.")
         if USE_LSTM and LSTM_AVAILABLE:
             print(f"[*] LSTM ensemble ({months} ay)...")
             model_type = "ARIMA+BL+LSTM"

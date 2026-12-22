@@ -1,0 +1,89 @@
+{% extends 'legal_base.html' %}
+{% block title %}KVKK Aydınlatma Metni{% endblock %}
+{% block content %}
+<h1>Kişisel Verilerin Korunması Hakkında Aydınlatma Metni</h1>
+<div class="meta">6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK) m.10 kapsamında · Son güncelleme: {{ legal_last_updated }}</div>
+
+<h2>1. Veri Sorumlusu</h2>
+<p>
+    Kişisel verileriniz, veri sorumlusu sıfatıyla
+    {% if data_controller_is_placeholder %}<span class="placeholder">{{ data_controller_name }}</span>{% else %}<strong>{{ data_controller_name }}</strong>{% endif %}
+    ("PortföyOptim" veya "biz") tarafından aşağıda açıklanan kapsamda işlenmektedir.
+    {% if data_controller_address %}Adres: {{ data_controller_address }}.{% else %}Adres: <span class="placeholder">[Veri sorumlusunun adresi]</span>.{% endif %}
+    İletişim: <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>
+</p>
+
+<h2>2. İşlenen Kişisel Veriler</h2>
+<table>
+    <thead><tr><th>Veri kategorisi</th><th>Açıklama</th></tr></thead>
+    <tbody>
+        <tr><td>Kimlik / iletişim</td><td>E-posta adresi</td></tr>
+        <tr><td>Hesap güvenliği</td><td>Şifrenizin geri döndürülemez biçimde özetlenmiş hâli (bcrypt şifre özeti; şifrenin kendisi saklanmaz), oturum bilgileri, giriş denemeleri</td></tr>
+        <tr><td>Kullanım / işlem</td><td>Oluşturduğunuz ve kaydettiğiniz portföyler, hisse ağırlıkları, seçtiğiniz vade ve risk tercihleri, liderlik tablosu sonuçları, abonelik (Premium) durumu ve süresi</td></tr>
+        <tr><td>İşlem güvenliği</td><td>IP adresi, tarayıcı/cihaz bilgileri, erişim ve hata kayıtları (log)</td></tr>
+    </tbody>
+</table>
+<p>Hizmet, özel nitelikli kişisel veri (KVKK m.6) işlemeyi amaçlamaz; lütfen bu tür verileri paylaşmayınız.</p>
+
+<h2>3. Kişisel Verilerin İşlenme Amaçları</h2>
+<ul>
+    <li>Üyelik hesabının oluşturulması, kimlik doğrulama ve oturum yönetimi,</li>
+    <li>Portföy optimizasyonu, tahmin ve karşılaştırma hizmetlerinin sunulması, portföylerinizin saklanması,</li>
+    <li>Premium abonelik durumunun yönetilmesi ve kullanıcı taleplerinin yanıtlanması,</li>
+    <li>Bilgi güvenliğinin sağlanması, kötüye kullanımın ve yetkisiz erişimin önlenmesi (ör. kaba kuvvet girişimlerinin sınırlanması),</li>
+    <li>Hizmetin iyileştirilmesi, hataların tespiti ve giderilmesi,</li>
+    <li>Mevzuattan doğan yükümlülüklerin yerine getirilmesi ve yetkili kurumların taleplerinin karşılanması.</li>
+</ul>
+
+<h2>4. Hukuki Sebepler ve Toplama Yöntemi</h2>
+<p>Kişisel verileriniz; internet sitesi üzerindeki formlar (kayıt, giriş, portföy oluşturma) ve otomatik yollarla (sunucu kayıtları, oturum çerezi) toplanmakta ve KVKK m.5/2 kapsamındaki şu hukuki sebeplere dayanılarak işlenmektedir:</p>
+<ul>
+    <li><strong>Bir sözleşmenin kurulması veya ifasıyla doğrudan ilgili olması</strong> (m.5/2-c): üyelik ve hizmetin sunulması,</li>
+    <li><strong>Veri sorumlusunun hukuki yükümlülüğünü yerine getirebilmesi</strong> (m.5/2-ç): ör. 5651 sayılı Kanun kapsamındaki kayıt yükümlülükleri,</li>
+    <li><strong>Bir hakkın tesisi, kullanılması veya korunması</strong> (m.5/2-e),</li>
+    <li><strong>Temel hak ve özgürlüklerinize zarar vermemek kaydıyla veri sorumlusunun meşru menfaati</strong> (m.5/2-f): bilgi güvenliği ve hizmetin iyileştirilmesi.</li>
+</ul>
+<p>Pazarlama amaçlı ileti gönderimi yapılmamaktadır; yapılması hâlinde ayrıca açık rızanız alınacaktır.</p>
+
+<h2>5. Kişisel Verilerin Aktarılması</h2>
+<p>
+    Kişisel verileriniz satılmaz. Hizmetin sunulması için gerekli olduğu ölçüde barındırma/sunucu hizmeti aldığımız
+    tedarikçilere <span class="placeholder">[tedarikçi adı ve ülkesi]</span> ve hukuken yetkili kamu kurum ve kuruluşlarına
+    KVKK m.8 ve m.9'a uygun olarak aktarılabilir. Yurt dışına aktarım söz konusu olursa KVKK m.9'daki şartlara uyulur.
+</p>
+
+<h2>6. Saklama Süresi</h2>
+<ul>
+    <li>Hesap ve portföy verileri: üyeliğiniz devam ettiği sürece; hesabın silinmesinden sonra <span class="placeholder">[ör. 30 gün]</span> içinde silinir veya anonim hâle getirilir,</li>
+    <li>Erişim ve güvenlik kayıtları (IP, log): ilgili mevzuatta öngörülen süre boyunca (ör. 5651 sayılı Kanun kapsamında <span class="placeholder">[1–2 yıl]</span>),</li>
+    <li>Abonelik işlem kayıtları: zamanaşımı süreleri boyunca <span class="placeholder">[ör. 10 yıl]</span>.</li>
+</ul>
+<p>Süresi dolan veriler periyodik olarak silinir, yok edilir veya anonim hâle getirilir.</p>
+
+<h2>7. KVKK Madde 11 Kapsamındaki Haklarınız</h2>
+<p>Veri sahibi olarak bize başvurarak;</p>
+<ol type="a">
+    <li>Kişisel verilerinizin işlenip işlenmediğini öğrenme,</li>
+    <li>Kişisel verileriniz işlenmişse buna ilişkin bilgi talep etme,</li>
+    <li>İşlenme amacını ve bunların amacına uygun kullanılıp kullanılmadığını öğrenme,</li>
+    <li>Yurt içinde veya yurt dışında kişisel verilerinizin aktarıldığı üçüncü kişileri bilme,</li>
+    <li>Eksik veya yanlış işlenmişse düzeltilmesini isteme,</li>
+    <li>KVKK m.7'de öngörülen şartlar çerçevesinde silinmesini veya yok edilmesini isteme,</li>
+    <li>(e) ve (f) bentleri uyarınca yapılan işlemlerin, verilerin aktarıldığı üçüncü kişilere bildirilmesini isteme,</li>
+    <li>İşlenen verilerin münhasıran otomatik sistemler vasıtasıyla analiz edilmesi suretiyle aleyhinize bir sonucun ortaya çıkmasına itiraz etme,</li>
+    <li>Kanuna aykırı işlenmesi sebebiyle zarara uğramanız hâlinde zararın giderilmesini talep etme</li>
+</ol>
+<p>haklarına sahipsiniz.</p>
+
+<h2>8. Başvuru Yöntemi</h2>
+<p>
+    Taleplerinizi, Veri Sorumlusuna Başvuru Usul ve Esasları Hakkında Tebliğ'e uygun olarak kimliğinizi doğrulayıcı
+    bilgilerle birlikte <a href="mailto:{{ contact_email }}">{{ contact_email }}</a> adresine (kayıtlı e-posta adresinizden)
+    veya yazılı olarak <span class="placeholder">[posta adresi]</span> adresine iletebilirsiniz. Başvurular en geç
+    30 gün içinde ücretsiz olarak sonuçlandırılır; işlemin ayrıca bir maliyet gerektirmesi hâlinde Kişisel Verileri
+    Koruma Kurulu'nca belirlenen tarifedeki ücret alınabilir.
+</p>
+
+<h2>9. Çerezler</h2>
+<p>Site yalnızca oturumun sürdürülmesi ve güvenlik (CSRF koruması) için zorunlu çerezler kullanır; reklam veya izleme çerezi kullanılmaz.</p>
+{% endblock %}

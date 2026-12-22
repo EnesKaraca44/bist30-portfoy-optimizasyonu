@@ -1,0 +1,16 @@
+                <!-- DASHBOARD TABS -->
+                <div class="dashboard-tabs">
+                    <button class="tab-btn active" onclick="switchTab('overview', this)">Ana Sayfa</button>
+                    <button class="tab-btn" onclick="switchTab('saved_portfolios', this)">Kayıtlı Portföylerin
+                        →</button>
+                    <button class="tab-btn" onclick="window.location.href='/create_portfolio'">Yarışmaya Katıl
+                        🏆</button>
+                    <button class="tab-btn" onclick="switchTab('weekly', this)">Haftalık Bülten</button>
+                    <button class="tab-btn" onclick="switchTab('analysis', this)">Portföy Robotu</button>
+                    <button class="tab-btn" onclick="switchTab('ipo', this)">Halka Arz Tavan Analizi</button>
+                    <button class="tab-btn" onclick="switchTab('intelligence', this)">Yapay Zeka Tahminleri</button>
+                    <button class="tab-btn" onclick="switchTab('performance', this)">Başarı Karnesi</button>
+                    {% if user.is_authenticated %}
+                    <button class="tab-btn" onclick="switchTab('profile', this)">Profil</button>
+                    {% endif %}
+                </div>

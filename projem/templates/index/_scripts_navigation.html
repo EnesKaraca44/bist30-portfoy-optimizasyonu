@@ -1,0 +1,92 @@
+        function clearResults() {
+            const resultsPanel = document.getElementById('unifiedResultsArea');
+            const resultArea = document.getElementById('result');
+            if (resultsPanel) resultsPanel.style.display = 'none';
+            if (resultArea) resultArea.innerHTML = '';
+            document.getElementById('errorMessage').style.display = 'none';
+        }
+
+        function switchTab(tabId, element) {
+            // Check for saved_portfolios special case
+            if (tabId === 'saved_portfolios') {
+                tabId = 'overview';
+                element = document.querySelector('.dashboard-tabs .tab-btn[onclick*="overview"]');
+                setTimeout(() => {
+                    const el = document.getElementById('myPortfoliosCard');
+                    if (el) {
+                        const container = document.getElementById('portfolioListContainer');
+                        if (container && container.style.display === 'none') {
+                            const icon = document.getElementById('toggleIcon');
+                            container.style.display = 'block';
+                            if (icon) icon.innerText = '▼';
+                        }
+                        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }
+                }, 100);
+            }
+
+            // All sections hide
+            document.querySelectorAll('.dashboard-section').forEach(s => s.classList.remove('active'));
+            // All buttons inactive
+            document.querySelectorAll('.tab-btn, .nav-item').forEach(b => b.classList.remove('active'));
+
+            // Show target section
+            const target = document.getElementById('tab-' + tabId);
+            if (target) target.classList.add('active');
+
+            // Active button state
+            if (element) element.classList.add('active');
+
+            // Sync sidebar if a tab-btn was clicked, and vice versa
+            // (Simple logic: find by tabId or similar text)
+            if (element.classList.contains('tab-btn')) {
+                // Sidebar highlight sync
+                const sidebarItems = document.querySelectorAll('.sidebar .nav-item');
+                sidebarItems.forEach(item => {
+                    if (item.onclick && item.onclick.toString().includes(tabId)) {
+                        item.classList.add('active');
+                    }
+                });
+            } else {
+                // Tab bar highlight sync
+                const tabBtns = document.querySelectorAll('.dashboard-tabs .tab-btn');
+                tabBtns.forEach(btn => {
+                    if (btn.onclick && btn.onclick.toString().includes(tabId)) {
+                        btn.classList.add('active');
+                    }
+                });
+            }
+
+            // Load performance if that tab is selected
+            if (tabId === 'performance') {
+                loadPortfolioPerformanceMetrics();
+            }
+            // Load weekly forecast if that tab is selected (sadece giriş yapmışsa)
+            if (tabId === 'weekly' && window.USER_LOGGED_IN) {
+                loadWeeklyForecasts();
+                setTimeout(() => {
+                    const chartEl = document.getElementById('portfolioWeightsChart');
+                    if (chartEl && chartEl.data && window.Plotly) {
+                        Plotly.Plots.resize(chartEl);
+                    }
+                }, 400);
+            }
+            // Profil sekmesinde kaydedilen portföyleri yükle
+            if (tabId === 'profile') {
+                loadSavedPortfolios();
+            }
+            if (tabId === 'ipo') {
+                loadIpoBacktest();
+                loadIpoUserTasks();
+            }
+            // AI/Analiz sonuçları sadece analysis ve intelligence sekmesindeyken görünsün
+            const resultsPanel = document.getElementById('unifiedResultsArea');
+            if (resultsPanel) {
+                if (tabId === 'analysis' || tabId === 'intelligence') {
+                    const hasContent = document.getElementById('result') && document.getElementById('result').innerHTML.trim().length > 0;
+                    if (hasContent) resultsPanel.style.display = 'block';
+                } else {
+                    resultsPanel.style.display = 'none';
+                }
+            }
+        }

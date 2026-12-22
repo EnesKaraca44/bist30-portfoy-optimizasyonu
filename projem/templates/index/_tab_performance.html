@@ -1,0 +1,55 @@
+            <!-- SECTION: PERFORMANCE (SUCCESS SCORECARD) -->
+            <div id="tab-performance" class="dashboard-section perf-page">
+                <div class="perf-header">
+                    <div class="perf-header-icon">
+                        <svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+                    </div>
+                    <div>
+                        <h1>Portföy Performans Takibi</h1>
+                        <p>Modelinizin portföy seviyesindeki tahmin performansı</p>
+                    </div>
+                </div>
+
+                <div class="perf-info-box">
+                    <div class="perf-info-box-icon">ℹ️</div>
+                    <div>
+                        <strong>Bu sayfa portföy seviyesinde performansı gösterir.</strong>
+                        Model bireysel hisse tahminlerini kullanarak optimal portföy oluşturur ve portföyün gerçekleşen getirisini takip eder. Bu, projenizin asıl amacına (portföy optimizasyonu) daha uygundur.
+                    </div>
+                </div>
+
+                <div id="performanceMetricsGrid" class="perf-metrics-grid">
+                    <div class="perf-metric-card perf-metric-card--blue">
+                        <div id="totalForecastsMetric" class="perf-metric-value">-</div>
+                        <div class="perf-metric-label">Toplam Portföy Tahmini</div>
+                    </div>
+                    <div class="perf-metric-card perf-metric-card--emerald">
+                        <div id="accuracyMetric" class="perf-metric-value">-%</div>
+                        <div id="accuracyMetricLabel" class="perf-metric-label">En Yüksek Başarı Oranı</div>
+                    </div>
+                    <div class="perf-metric-card perf-metric-card--violet">
+                        <div id="correctPredictionsMetric" class="perf-metric-value">-</div>
+                        <div class="perf-metric-label">Benchmark Geçilen Hafta</div>
+                    </div>
+                    <div class="perf-metric-card perf-metric-card--amber">
+                        <div id="avgErrorMetric" class="perf-metric-value">%0.00</div>
+                        <div class="perf-metric-label">Ortalama Hata</div>
+                    </div>
+                    <div class="perf-metric-card perf-metric-card--rose">
+                        <div id="cumulativeDiffMetric" class="perf-metric-value">%0.00</div>
+                        <div class="perf-metric-label">Kümülatif Portföy − Benchmark Farkı<span class="perf-metric-sublabel">19.12.2025'ten itibaren</span></div>
+                    </div>
+                </div>
+
+                <div class="perf-table-header">
+                    <h3 class="perf-table-title">Portföy Tahminleri</h3>
+                    <button type="button" onclick="loadPortfolioPerformanceMetrics()" class="perf-btn-refresh">
+                        <span>🔄</span> Verileri Güncelle
+                    </button>
+                </div>
+                <div id="portfolioPerformanceTableContainer" class="perf-table-wrap">
+                    <div id="performanceTableLoader" class="perf-table-loader" style="display: none;">
+                        ⏳ Portföy performans verileri yükleniyor...
+                    </div>
+                </div>
+            </div>

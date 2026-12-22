@@ -1,0 +1,40 @@
+            <!-- SECTION: ANALYSIS (MPT) -->
+            <div id="tab-analysis" class="dashboard-section">
+                <div class="section-divider">
+                    <span class="section-title">Matematiksel Optimizasyon & MPT</span>
+                </div>
+                <div class="tools-grid">
+                    <div class="tool-card">
+                        <div class="tool-card-header">
+                            <div class="tool-card-icon">📊</div>
+                            <h3 class="tool-card-title">Klasik MPT Analizi</h3>
+                        </div>
+                        <div style="margin-bottom: 20px;">
+                            <label
+                                style="display: block; margin-bottom: 8px; font-size: 0.85em; color: var(--text-secondary);">Hisse
+                                Senedi Kodları</label>
+                            <input type="text" id="tickersInput" value="GARAN.IS, THYAO.IS, EREGL.IS"
+                                placeholder="Örn: GARAN.IS, THYAO.IS">
+                        </div>
+                        <button onclick="runOptimization()" class="hero-btn hero-btn-primary">Analizi
+                            Çalıştır</button>
+                    </div>
+
+                    <!-- ML COMPARISON IN ANALYSIS TOO -->
+                    <div class="tool-card">
+                        <div class="tool-card-header">
+                            <div class="tool-card-icon">🤖</div>
+                            <h3 class="tool-card-title">ML vs MPT Karşılaştırma</h3>
+                            <span class="tool-card-badge">AI Powered</span>
+                        </div>
+                        <p
+                            style="color: var(--text-secondary); margin-bottom: 24px; font-size: 0.85em; line-height: 1.5;">
+                            Makine öğrenimi tahminleri ile statik MPT verilerini karşılayan hibrit analiz
+                            çerçevesi
+                            (Black-Litterman Destekli).
+                        </p>
+                        <button onclick="runBist30MlComparison()" class="hero-btn hero-btn-primary">Kıyaslamayı
+                            Başlat</button>
+                    </div>
+                </div>
+            </div>

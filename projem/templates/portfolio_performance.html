@@ -170,6 +170,7 @@
         <div class="nav">
             <a href="/">Ana Sayfa</a>
             <a href="/compare">MPT vs AI/ML</a>
+            {% if current_user.is_authenticated %}<a href="/hesap">Hesabım</a>{% endif %}
             <a href="/forecast_summary">Bireysel Hisse Performansı</a>
         </div>
         
@@ -336,6 +337,7 @@
             }
         }
     </script>
+    {% include '_legal_footer.html' %}
 </body>
 </html>
 

@@ -3,17 +3,38 @@ LSTM tabanlı zaman serisi tahmini modülü
 OPTİMİZE EDİLDİ: Model her tahminde sıfırdan eğitilmez, önceden eğitilmiş model kaydedilir ve yüklenir.
 FEATURE ENGINEERING: Multi-feature input desteği (returns, rsi, macd, volatility, momentum)
 """
+import logging
 import numpy as np
 import pandas as pd
-from tensorflow import keras
-from tensorflow.keras.models import Sequential, load_model
-from tensorflow.keras.layers import LSTM, Dense, Dropout
 from sklearn.preprocessing import MinMaxScaler
 import os
 import pickle
 from datetime import datetime, timedelta
 import warnings
 warnings.filterwarnings('ignore')
+
+logger = logging.getLogger(__name__)
+
+# TensorFlow opsiyonel: kurulu degilse modul yine import edilir (ensemble_forecast,
+# compound_period_from_daily vb. kullanilabilir), LSTM_AVAILABLE=False olur ve
+# cagiranlar (weekly_forecast, batch_job) USE_LSTM acik olsa bile LSTM'i atlar.
+try:
+    from tensorflow import keras
+    from tensorflow.keras.models import Sequential, load_model
+    from tensorflow.keras.layers import LSTM, Dense, Dropout
+    TF_AVAILABLE = True
+    TF_IMPORT_ERROR = None
+except Exception as _tf_exc:  # ImportError, DLL hatasi vb.
+    keras = Sequential = load_model = LSTM = Dense = Dropout = None
+    TF_AVAILABLE = False
+    TF_IMPORT_ERROR = f"{type(_tf_exc).__name__}: {_tf_exc}"
+    logger.warning(
+        "TensorFlow yuklenemedi (%s); LSTM devre disi, USE_LSTM etkisiz - sadece ARIMA/BL kullanilacak.",
+        TF_IMPORT_ERROR,
+    )
+
+# Disaridan kontrol edilen bayrak: LSTM tahmini yapilabilir mi?
+LSTM_AVAILABLE = TF_AVAILABLE
 
 # Feature Engineering modülünü yükle
 try:
@@ -360,6 +381,17 @@ def forecast_lstm(returns_series, forecast_days=22, ticker=None, prices=None, fo
     4. Bileşik dönem getirisi (gerekirse ufka extrapolasyon)
     5. Varsayılan: yıllıklandırılmış getiri döner; return_period=True ise dönem getirisi
     """
+    if not TF_AVAILABLE:
+        # TensorFlow yok: model egitilemez/yuklenemez -> tarihsel ortalama (LSTM degil).
+        # Cagiranlar normalde LSTM_AVAILABLE ile bu yola hic girmez.
+        fallback_daily = float(returns_series.mean())
+        if return_period:
+            steps = min(forecast_days, MULTI_FEATURE_RELIABLE_DAYS)
+            return compound_period_from_daily(
+                [fallback_daily] * steps, target_days=forecast_days, reliable_steps=steps,
+            )
+        return fallback_daily * 252
+
     try:
         lookback = 60
         

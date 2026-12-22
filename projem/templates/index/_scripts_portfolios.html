@@ -1,0 +1,232 @@
+        // === PORTFÖY KAYDETME FONKSİYONLARI ===
+
+        // Son analiz sonuçlarını saklamak için global değişken
+        let currentMlWeights = null;
+
+        // Analiz tamamlandığında çağrılacak (runBist30MlComparison sonunda)
+        function setCurrentWeights(weights) {
+            currentMlWeights = weights;
+            const saveSection = document.getElementById('savePortfolioSection');
+            if (saveSection) {
+                saveSection.style.display = 'block';
+            }
+        }
+
+        async function saveCurrentPortfolio() {
+            if (!currentMlWeights) {
+                alert('❌ Önce bir analiz çalıştırın.');
+                return;
+            }
+
+            const nameInput = document.getElementById('portfolioNameInput');
+            const portfolioName = nameInput.value.trim() || 'Portföyüm - ' + new Date().toLocaleDateString('tr-TR');
+
+            try {
+                const response = await fetch('/api/portfolios', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        name: portfolioName,
+                        weights: currentMlWeights
+                    })
+                });
+                const data = await response.json();
+
+                if (data.success) {
+                    alert('✅ ' + data.message);
+                    nameInput.value = '';
+                    loadSavedPortfolios();
+                } else {
+                    alert('❌ ' + (data.error || 'Kayıt başarısız'));
+                }
+            } catch (error) {
+                alert('❌ Bir hata oluştu: ' + error.message);
+            }
+        }
+
+        async function saveCurrentPortfolioFromHorizon() {
+            if (!currentMlWeights) {
+                alert('❌ Önce bir analiz çalıştırın.');
+                return;
+            }
+            const nameInput = document.getElementById('portfolioNameInputHorizon');
+            const portfolioName = (nameInput && nameInput.value.trim()) || 'Portföyüm - ' + new Date().toLocaleDateString('tr-TR');
+            try {
+                const response = await fetch('/api/portfolios', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name: portfolioName, weights: currentMlWeights })
+                });
+                const data = await response.json();
+                if (data.success) {
+                    alert('✅ ' + data.message);
+                    if (nameInput) nameInput.value = '';
+                    loadSavedPortfolios();
+                } else {
+                    alert('❌ ' + (data.error || 'Kayıt başarısız'));
+                }
+            } catch (error) {
+                alert('❌ Bir hata oluştu: ' + error.message);
+            }
+        }
+
+        // Global portföy verisi (modal için)
+        let savedPortfoliosData = [];
+
+        async function loadSavedPortfolios() {
+            const topListDiv = document.getElementById('topSavedPortfoliosList');
+            const bottomListDiv = document.getElementById('savedPortfoliosList');
+            const profileListDiv = document.getElementById('profileSavedPortfoliosList');
+            const countSpan = document.getElementById('portfolioCount');
+
+            if (!topListDiv && !bottomListDiv && !profileListDiv) return;
+
+            try {
+                const response = await fetch('/api/portfolios');
+                if (response.status === 401) return;
+                const data = await response.json();
+
+                if (countSpan) {
+                    countSpan.innerText = data.portfolios ? data.portfolios.length : 0;
+                }
+
+                savedPortfoliosData = data.portfolios || [];
+
+                if (data.success && data.portfolios.length > 0) {
+                    let html = '<div style="display: grid; gap: 15px;">';
+
+                    for (const p of data.portfolios) {
+                        const stockCount = Object.entries(p.weights).filter(([k, v]) => v > 0.01).length;
+                        const topStocks = Object.entries(p.weights)
+                            .filter(([k, v]) => v > 0.01)
+                            .sort((a, b) => b[1] - a[1])
+                            .slice(0, 4);
+
+                        let tagsHtml = topStocks.map(([k, v]) =>
+                            `<span class="portfolio-card-tag">${k} ${(v * 100).toFixed(1)}%</span>`
+                        ).join('');
+
+                        if (stockCount > 4) {
+                            tagsHtml += `<span class="portfolio-card-tag" style="background: #e8e8e8; color: #666;">+${stockCount - 4} daha</span>`;
+                        }
+
+                        html += `
+                            <div class="portfolio-card">
+                                <div class="portfolio-card-header">
+                                    <div>
+                                        <h4 class="portfolio-card-title">${p.name}</h4>
+                                        <div class="portfolio-card-date">📅 ${p.created_at ? p.created_at.slice(0, 10) : 'Tarih yok'} • 📊 ${stockCount} hisse</div>
+                                    </div>
+                                    <div class="portfolio-card-actions">
+                                        <button class="portfolio-card-btn view-btn" onclick="openPortfolioModal(${p.id})">👁️ Detay Gör</button>
+                                        <button class="portfolio-card-btn delete-btn" onclick="deletePortfolio(${p.id})">🗑️ Sil</button>
+                                    </div>
+                                </div>
+                                <div class="portfolio-card-preview">
+                                    ${tagsHtml}
+                                </div>
+                            </div>
+                        `;
+                    }
+                    html += '</div>';
+
+                    if (topListDiv) topListDiv.innerHTML = html;
+                    if (bottomListDiv) bottomListDiv.innerHTML = html;
+                    if (profileListDiv) profileListDiv.innerHTML = html;
+                } else {
+                    const emptyHtml = `
+                        <div style="text-align: center; padding: 30px; background: #f8f9fa; border-radius: 12px;">
+                            <div style="font-size: 3em; margin-bottom: 10px;">📂</div>
+                            <p style="color: #666; margin: 0;">Henüz kaydedilmiş portföy yok.</p>
+                            <p style="color: #888; font-size: 0.9em; margin-top: 8px;">Bir analiz çalıştırın ve sonuçları kaydedin!</p>
+                        </div>
+                    `;
+                    if (topListDiv) topListDiv.innerHTML = emptyHtml;
+                    if (bottomListDiv) bottomListDiv.innerHTML = emptyHtml;
+                    if (profileListDiv) profileListDiv.innerHTML = emptyHtml;
+                }
+            } catch (error) {
+                const errorHtml = '<p style="color: #888;">Portföyler yüklenirken hata oluştu.</p>';
+                if (topListDiv) topListDiv.innerHTML = errorHtml;
+                if (bottomListDiv) bottomListDiv.innerHTML = errorHtml;
+                if (profileListDiv) profileListDiv.innerHTML = errorHtml;
+            }
+        }
+
+        function togglePortfolioSection() {
+            const container = document.getElementById('portfolioListContainer');
+            const icon = document.getElementById('toggleIcon');
+            if (container.style.display === 'none') {
+                container.style.display = 'block';
+                icon.innerText = '▼';
+            } else {
+                container.style.display = 'none';
+                icon.innerText = '▶';
+            }
+        }
+
+        function openPortfolioModal(portfolioId) {
+            const portfolio = savedPortfoliosData.find(p => p.id === portfolioId);
+            if (!portfolio) return;
+
+            // Modal başlığı
+            document.getElementById('portfolioModalTitle').innerText = '📊 ' + portfolio.name;
+
+            // Ağırlıkları sırala
+            const sortedWeights = Object.entries(portfolio.weights)
+                .filter(([k, v]) => v > 0.005)
+                .sort((a, b) => b[1] - a[1]);
+
+            // İstatistikleri güncelle
+            document.getElementById('modalStockCount').innerText = sortedWeights.length;
+            document.getElementById('modalTopWeight').innerText = sortedWeights.length > 0
+                ? (sortedWeights[0][1] * 100).toFixed(1) + '%' : '-';
+            document.getElementById('modalDate').innerText = portfolio.created_at
+                ? portfolio.created_at.slice(0, 10) : '-';
+
+            // Tablo doldur
+            const maxWeight = sortedWeights.length > 0 ? sortedWeights[0][1] : 1;
+            let tableHtml = '';
+            for (const [ticker, weight] of sortedWeights) {
+                const barWidth = (weight / maxWeight) * 100;
+                tableHtml += `
+                    <tr>
+                        <td><strong>${ticker}</strong></td>
+                        <td>${(weight * 100).toFixed(2)}%</td>
+                        <td>
+                            <div class="weight-bar" style="width: ${barWidth}%;"></div>
+                        </td>
+                    </tr>
+                `;
+            }
+            document.getElementById('portfolioWeightsTableBody').innerHTML = tableHtml;
+
+            // Modal göster
+            document.getElementById('portfolioDetailModal').style.display = 'flex';
+        }
+
+        function closePortfolioModal(event) {
+            if (!event || event.target.id === 'portfolioDetailModal') {
+                document.getElementById('portfolioDetailModal').style.display = 'none';
+            }
+        }
+
+        async function deletePortfolio(portfolioId) {
+            if (!confirm('Bu portföyü silmek istediğinizden emin misiniz?')) return;
+
+            try {
+                const response = await fetch('/api/portfolios/' + portfolioId, {
+                    method: 'DELETE'
+                });
+                const data = await response.json();
+
+                if (data.success) {
+                    alert('✅ Portföy silindi');
+                    loadSavedPortfolios();
+                } else {
+                    alert('❌ ' + (data.error || 'Portföy silinemedi'));
+                }
+            } catch (error) {
+                alert('❌ Bir hata oluştu: ' + error.message);
+            }
+        }

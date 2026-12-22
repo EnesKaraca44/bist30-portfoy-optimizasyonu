@@ -17,7 +17,8 @@ class User(UserMixin):
     Flask-Login için kullanıcı modeli.
     UserMixin: is_authenticated, is_active, is_anonymous, get_id() sağlar.
     """
-    def __init__(self, id, email, password_hash, is_premium=False, is_admin=False, demo_used=False, created_at=None):
+    def __init__(self, id, email, password_hash, is_premium=False, is_admin=False, demo_used=False,
+                 created_at=None, email_verified=True, terms_accepted_at=None, premium_until=None):
         self.id = id
         self.email = email
         self.password_hash = password_hash
@@ -25,66 +26,175 @@ class User(UserMixin):
         self.is_admin = is_admin
         self.demo_used = demo_used
         self.created_at = created_at
-    
+        self.email_verified = email_verified
+        self.terms_accepted_at = terms_accepted_at
+        # users.premium_until kolonu (abonelik altyapısı) henüz yoksa None kalır
+        self.premium_until = premium_until
+
+    @staticmethod
+    def _from_row(row):
+        """sqlite3.Row -> User. Opsiyonel kolonlar (email_verified, premium_until...) yoksa varsayılan."""
+        if row is None:
+            return None
+        keys = set(row.keys())
+
+        def opt(name, default=None):
+            return row[name] if name in keys else default
+
+        verified = opt("email_verified", 1)
+        return User(
+            id=row["id"], email=row["email"], password_hash=row["password_hash"],
+            is_premium=bool(opt("is_premium", 0)), is_admin=bool(opt("is_admin", 0)),
+            demo_used=bool(opt("demo_used", 0)), created_at=opt("created_at"),
+            email_verified=bool(1 if verified is None else verified),
+            terms_accepted_at=opt("terms_accepted_at"),
+            premium_until=opt("premium_until"),
+        )
+
+    @staticmethod
+    def _fetch_one(where_sql, params):
+        conn = sqlite3.connect(DB_NAME)
+        conn.row_factory = sqlite3.Row
+        try:
+            row = conn.execute(f"SELECT * FROM users WHERE {where_sql}", params).fetchone()
+        finally:
+            conn.close()
+        return User._from_row(row)
+
     @staticmethod
     def get_by_id(user_id):
         """ID ile kullanıcı bul"""
-        conn = sqlite3.connect(DB_NAME)
-        c = conn.cursor()
-        c.execute("SELECT id, email, password_hash, is_premium, is_admin, demo_used, created_at FROM users WHERE id = ?", (user_id,))
-        row = c.fetchone()
-        conn.close()
-        
-        if row:
-            return User(id=row[0], email=row[1], password_hash=row[2], 
-                       is_premium=bool(row[3]), is_admin=bool(row[4]), 
-                       demo_used=bool(row[5]), created_at=row[6])
-        return None
-    
+        return User._fetch_one("id = ?", (user_id,))
+
     @staticmethod
     def get_by_email(email):
         """Email ile kullanıcı bul"""
         normalized_email = (email or "").strip()
-        conn = sqlite3.connect(DB_NAME)
-        c = conn.cursor()
-        c.execute(
-            "SELECT id, email, password_hash, is_premium, is_admin, demo_used, created_at "
-            "FROM users WHERE lower(email) = lower(?)",
-            (normalized_email,)
-        )
-        row = c.fetchone()
-        conn.close()
-        
-        if row:
-            return User(id=row[0], email=row[1], password_hash=row[2], 
-                       is_premium=bool(row[3]), is_admin=bool(row[4]), 
-                       demo_used=bool(row[5]), created_at=row[6])
-        return None
-    
+        return User._fetch_one("lower(email) = lower(?)", (normalized_email,))
+
     @staticmethod
-    def create(email, password):
-        """Yeni kullanıcı oluştur"""
+    def create(email, password, email_verified=False, terms_accepted_at=None):
+        """Yeni kullanıcı oluştur.
+
+        Yeni kayıtlar varsayılan olarak doğrulanmamış (email_verified=0) başlar;
+        kolonun DEFAULT 1 olması yalnızca migrasyon öncesi mevcut kullanıcılar içindir.
+        """
         normalized_email = (email or "").strip().lower()
         password_hash = bcrypt.generate_password_hash(password).decode('utf-8')
-        
-        conn = sqlite3.connect(DB_NAME)
-        c = conn.cursor()
-        try:
-            c.execute("""
-                INSERT INTO users (email, password_hash, is_premium, is_admin, demo_used)
-                VALUES (?, ?, 0, 0, 0)
-            """, (normalized_email, password_hash))
-            conn.commit()
-            user_id = c.lastrowid
-            conn.close()
+
+        sql = """
+            INSERT INTO users (email, password_hash, is_premium, is_admin, demo_used,
+                               email_verified, terms_accepted_at)
+            VALUES (?, ?, 0, 0, 0, ?, ?)
+        """
+        params = (normalized_email, password_hash, 1 if email_verified else 0, terms_accepted_at)
+        for attempt in range(2):
+            conn = sqlite3.connect(DB_NAME)
+            try:
+                c = conn.cursor()
+                c.execute(sql, params)
+                conn.commit()
+                user_id = c.lastrowid
+            except sqlite3.IntegrityError:
+                return None  # Email zaten mevcut
+            except sqlite3.OperationalError as e:
+                # Şema henüz güncellenmemiş (setup_users_table çalışmamış) -> bir kez kur, tekrar dene
+                if attempt == 0 and "no such column" in str(e):
+                    conn.close()
+                    setup_users_table()
+                    continue
+                raise
+            finally:
+                conn.close()
             return User.get_by_id(user_id)
-        except sqlite3.IntegrityError:
-            conn.close()
-            return None  # Email zaten mevcut
-    
+        return None
+
     def check_password(self, password):
         """Şifre kontrolü"""
-        return bcrypt.check_password_hash(self.password_hash, password)
+        if not password or not self.password_hash:
+            return False
+        try:
+            return bcrypt.check_password_hash(self.password_hash, password)
+        except ValueError:  # bozuk / bcrypt olmayan hash
+            return False
+
+    # --- Oturum parmak izi -------------------------------------------------
+    # Flask-Login oturum/hatirla cerezine get_id() degerini yazar. Degere sifre
+    # ozetinden turetilen bir parmak izi eklenir; sifre degisince/sifirlaninca
+    # diger cihazlardaki acik oturumlar ve "beni hatirla" cerezleri gecersizlesir.
+    def session_fingerprint(self):
+        import hashlib
+        import hmac
+        try:
+            from flask import current_app
+            secret = current_app.secret_key
+        except RuntimeError:
+            secret = None
+        if not secret:
+            from config import SECRET_KEY as secret
+        if isinstance(secret, str):
+            secret = secret.encode('utf-8')
+        msg = f"{self.id}:{self.password_hash or ''}".encode('utf-8')
+        return hmac.new(secret, msg, hashlib.sha256).hexdigest()[:24]
+
+    def get_id(self):
+        return f"{self.id}:{self.session_fingerprint()}"
+
+    @staticmethod
+    def get_by_session_id(session_id):
+        """get_id() ile uretilen degerden kullaniciyi yukler; parmak izi uymazsa None."""
+        import hmac
+        value = str(session_id or '')
+        uid, sep, fingerprint = value.partition(':')
+        if not sep or not uid.isdigit() or not fingerprint:
+            return None  # eski bicim (yalnizca id) veya bozuk deger -> yeniden giris
+        user = User.get_by_id(int(uid))
+        if user is None or not hmac.compare_digest(user.session_fingerprint(), fingerprint):
+            return None
+        return user
+
+    def set_password(self, new_password):
+        """Şifreyi günceller (DB + nesne). Eski şifre sıfırlama bağlantıları geçersizleşir."""
+        new_hash = bcrypt.generate_password_hash(new_password).decode('utf-8')
+        conn = sqlite3.connect(DB_NAME)
+        try:
+            conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (new_hash, self.id))
+            conn.commit()
+        finally:
+            conn.close()
+        self.password_hash = new_hash
+
+    def mark_email_verified(self):
+        conn = sqlite3.connect(DB_NAME)
+        try:
+            conn.execute("UPDATE users SET email_verified = 1 WHERE id = ?", (self.id,))
+            conn.commit()
+        finally:
+            conn.close()
+        self.email_verified = True
+
+
+# Kullanıcı hesabı silinirken kullanıcının satırları da silinecek tablolar (user_id kolonu olan).
+# Yeni kullanıcıya ait tablo eklenirse buraya eklenmelidir.
+USER_OWNED_TABLES = ("user_portfolios", "leaderboard")
+
+
+def delete_user_account(user_id):
+    """Kullanıcıyı ve ona ait satırları (portföyler, liderlik kayıtları) tek işlemde siler.
+
+    Dönüş: silinen kullanıcı satırı sayısı (0 veya 1).
+    """
+    conn = sqlite3.connect(DB_NAME, timeout=30.0)
+    try:
+        existing = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        with conn:  # tek transaction: hata olursa hiçbir şey silinmez
+            for table in USER_OWNED_TABLES:
+                if table in existing:
+                    conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
+            cur = conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
+            return cur.rowcount
+    finally:
+        conn.close()
 
 
 LEGACY_USERS_MIGRATED_KEY = "legacy_users_migrated"
@@ -162,7 +272,9 @@ def setup_users_table():
             is_premium INTEGER DEFAULT 0,
             is_admin INTEGER DEFAULT 0,
             demo_used INTEGER DEFAULT 0,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            email_verified INTEGER DEFAULT 1,
+            terms_accepted_at TEXT
         )
     """)
     
@@ -181,6 +293,18 @@ def setup_users_table():
     try:
         c.execute("ALTER TABLE users ADD COLUMN free_stock_views TEXT DEFAULT '[]'")
         print("[*] free_stock_views kolonu eklendi.")
+    except sqlite3.OperationalError:
+        pass  # Zaten var
+    # E-posta doğrulama: DEFAULT 1 -> mevcut kullanıcılar doğrulanmış sayılır (kimse kilitlenmez).
+    # Yeni kayıtlar User.create içinde açıkça 0 ile eklenir.
+    try:
+        c.execute("ALTER TABLE users ADD COLUMN email_verified INTEGER DEFAULT 1")
+        print("[*] email_verified kolonu eklendi.")
+    except sqlite3.OperationalError:
+        pass  # Zaten var
+    try:
+        c.execute("ALTER TABLE users ADD COLUMN terms_accepted_at TEXT")
+        print("[*] terms_accepted_at kolonu eklendi.")
     except sqlite3.OperationalError:
         pass  # Zaten var
     conn.commit()

@@ -1,0 +1,156 @@
+        async function loadBistLiveTicker() {
+            const el = document.getElementById('bistLiveTicker');
+            if (!el) return;
+            try {
+                const response = await fetch('/api/bist30_live');
+                const data = await response.json();
+                if (!data.success) {
+                    el.innerHTML = '<span class="ticker-item">BIST30 canlı veri anlık alınamadı.</span>';
+                    return;
+                }
+
+                const avg = Number(data.bist30_avg_change_pct || 0);
+                const avgSign = avg > 0 ? '+' : '';
+                const asOf = data.as_of || '-';
+                const rows = data.tickers || [];
+                if (!rows.length) {
+                    el.innerHTML = '<span class="ticker-item">BIST30 için gösterilecek veri bulunamadı.</span>';
+                    return;
+                }
+
+                const headerItem = `
+                    <span class="ticker-item">
+                        <span class="ticker-code">BIST30</span>
+                        <span class="ticker-price">${asOf}</span>
+                        <span class="ticker-change ${avg >= 0 ? 'up' : 'down'}">${avgSign}${avg.toFixed(2)}%</span>
+                    </span>
+                `;
+
+                const oneSet = rows.map((m) => {
+                    const code = String(m.ticker || '').replace('.IS', '');
+                    const price = Number(m.price || 0);
+                    const change = Number(m.change_pct || 0);
+                    const sign = change > 0 ? '+' : '';
+                    const cls = change >= 0 ? 'up' : 'down';
+                    return `
+                        <span class="ticker-sep">•</span>
+                        <span class="ticker-item">
+                            <span class="ticker-code">${code}</span>
+                            <span class="ticker-price">${price.toFixed(2)}</span>
+                            <span class="ticker-change ${cls}">${sign}${change.toFixed(2)}%</span>
+                        </span>
+                    `;
+                }).join('');
+
+                // İki set kullanarak kesintisiz ticker akışı
+                el.innerHTML = `${headerItem}${oneSet}${oneSet}`;
+            } catch (_) {
+                el.innerHTML = '<span class="ticker-item">BIST30 canlı veri bağlantısı bekleniyor...</span>';
+            }
+        }
+
+        async function loadCrashRadar() {
+            try {
+                const res = await fetch('/api/crash_radar');
+                const data = await res.json();
+                document.getElementById('crash-radar-val').innerText = '%' + data.probability;
+                document.getElementById('crash-radar-lvl').innerText = data.level;
+                document.getElementById('crash-radar-msg').innerText = data.message;
+                
+                const card = document.getElementById('crash-radar-card');
+                if (data.probability >= 70) {
+                    card.style.background = 'linear-gradient(135deg, #ef4444 0%, #b91c1c 100%)';
+                    card.style.color = 'white';
+                } else if (data.probability >= 45) {
+                    card.style.background = 'linear-gradient(135deg, #f59e0b 0%, #b45309 100%)';
+                    card.style.color = 'white';
+                } else {
+                    card.style.background = 'linear-gradient(135deg, #10b981 0%, #047857 100%)';
+                    card.style.color = 'white';
+                }
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        function applyMacroDashboardUI(data) {
+            const card = document.getElementById('macro-dashboard-card');
+            const stressEl = document.getElementById('macro-stress-val');
+            const regimeEl = document.getElementById('macro-regime-lbl');
+            const metricsEl = document.getElementById('macro-metrics-row');
+            const msgEl = document.getElementById('macro-dashboard-msg');
+            const weeklyBanner = document.getElementById('weeklyMacroBanner');
+            const weeklyText = document.getElementById('weeklyMacroBannerText');
+            const chipStyle = 'background:rgba(255,255,255,0.18); padding:6px 12px; border-radius:8px; font-size:0.95em;';
+
+            if (!data.available) {
+                stressEl.innerText = '—';
+                regimeEl.innerText = data.message || 'Veri alınamadı';
+                metricsEl.innerHTML = '';
+                msgEl.innerText = 'Kısa süre sonra tekrar deneyin.';
+                card.style.background = 'linear-gradient(135deg, #64748b 0%, #475569 100%)';
+                return;
+            }
+
+            const riskLabel = data.stress_label || 'Düşük';
+            stressEl.innerText = 'Risk: ' + riskLabel;
+            regimeEl.innerText = data.regime_label || 'Normal Seyir';
+            msgEl.innerText = data.message || '';
+
+            const m = data.metrics || {};
+            const chips = [];
+            if (m.policy_rate_pct != null) {
+                chips.push('Merkez Bankası faizi: %' + m.policy_rate_pct);
+            }
+            if (m.policy_rate_chg_20d_pp != null) {
+                if (Math.abs(m.policy_rate_chg_20d_pp) < 0.01) {
+                    chips.push('Faiz son 1 ayda değişmedi');
+                } else {
+                    const sign = m.policy_rate_chg_20d_pp > 0 ? '+' : '';
+                    chips.push('Faiz son 1 ayda ' + sign + m.policy_rate_chg_20d_pp + ' puan');
+                }
+            }
+            if (m.usdtry_mom_20d_pct != null) {
+                chips.push('Dolar/TL (20 gün): %' + m.usdtry_mom_20d_pct);
+            }
+            if (m.xu100_trend_pct != null) {
+                chips.push('BIST100 eğilimi: %' + m.xu100_trend_pct);
+            }
+            metricsEl.innerHTML = chips.map(c => '<span style="' + chipStyle + '">' + c + '</span>').join('');
+
+            const level = data.regime_level || 'neutral';
+            if (level === 'stress') {
+                card.style.background = 'linear-gradient(135deg, #ef4444 0%, #b91c1c 100%)';
+            } else if (level === 'positive') {
+                card.style.background = 'linear-gradient(135deg, #10b981 0%, #047857 100%)';
+            } else if (level === 'weak') {
+                card.style.background = 'linear-gradient(135deg, #f59e0b 0%, #b45309 100%)';
+            } else {
+                card.style.background = 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)';
+            }
+
+            if (weeklyBanner && weeklyText) {
+                weeklyBanner.style.display = 'block';
+                weeklyText.innerText = (data.regime_label || 'Normal Seyir') + ' · Risk: ' + riskLabel + '. ' + (data.message || '');
+            }
+        }
+
+        async function loadMacroDashboard() {
+            try {
+                const res = await fetch('/api/macro_dashboard');
+                const data = await res.json();
+                applyMacroDashboardUI(data);
+            } catch (e) {
+                console.error(e);
+                applyMacroDashboardUI({ available: false, message: 'Makro verisi yüklenemedi' });
+            }
+        }
+
+        let activeIpos = [];
+
+        const IPO_STATUS_COLORS = {
+            planlanan: '#94a3b8',
+            onaylandi: '#0ea5e9',
+            talep_topluyor: '#f59e0b',
+            islem_bekliyor: '#10b981',
+        };

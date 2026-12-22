@@ -1,0 +1,78 @@
+            <!-- SECTION: INTELLIGENCE (Forecasts) -->
+            <div id="tab-intelligence" class="dashboard-section">
+                <div class="section-divider">
+                    <span class="section-title">Yapay Zeka & Tahmin Modelleri</span>
+                </div>
+                <div class="tools-grid">
+                    <!-- INDIVIDUAL FORECAST TOOL -->
+                    <div class="tool-card">
+                        <div class="tool-card-header">
+                            <div class="tool-card-icon">🧠</div>
+                            <h3 class="tool-card-title">Hisse ML Tahmincisi</h3>
+                        </div>
+                        <p
+                            style="color: var(--text-secondary); margin-bottom: 16px; font-size: 0.85em; line-height: 1.5;">
+                            Seçilen hisse için Ensemble (LSTM + ARIMA + GARCH) model tahminleri.
+                            {% if not user.is_premium and not user.is_admin and user.is_authenticated %}
+                            <strong>Ücretsiz hesaplar istediği 2 hisseyi bedava görüntüleyebilir. Diğerleri Premium'a
+                                özel.</strong>
+                            {% endif %}
+                        </p>
+                        <label style="font-size: 0.85em; color: var(--text-secondary);">Hisse Seçin</label>
+                        <select id="singleTickerSelect" class="styled-select" style="margin-bottom: 10px;">
+                            {% for ticker in bist30_list %}
+                            <option value="{{ ticker }}">{{ ticker.replace('.IS','') }}</option>
+                            {% endfor %}
+                        </select>
+                        <button onclick="getSingleStockForecast()" class="hero-btn hero-btn-secondary">Tahmini
+                            Getir</button>
+                    </div>
+
+                    <!-- ML OPTIMIZATION (FULL BIST30) -->
+                    <div id="ml-tools" class="tool-card" style="border-color: var(--accent-primary);">
+                        <div class="tool-card-header">
+                            <div class="tool-card-icon" style="background: rgba(0, 212, 170, 0.2);">🚀</div>
+                            <h3 class="tool-card-title">Full BIST30 Optimizasyonu</h3>
+                        </div>
+                        <p
+                            style="color: var(--text-secondary); margin-bottom: 16px; font-size: 0.85em; line-height: 1.5;">
+                            Tüm BIST30 evreni üzerinde LSTM tabanlı akıllı ağırlıklandırma.
+                            {% if not user.is_premium and not user.is_admin and user.is_authenticated %}
+                            <strong>Ücretsiz hesaplar sadece 1 aylık vadeyi kullanabilir.</strong>
+                            {% endif %}
+                        </p>
+                        <label style="font-size: 0.85em; color: var(--text-secondary);">Yatırım Ufku</label>
+                        <select id="investHorizon" class="styled-select" style="margin-bottom: 10px;">
+                            <option value="1">1 Ay (Ücretsiz)</option>
+                            <option value="3" {% if not user.is_premium and not user.is_admin %}disabled{% endif %}>3 Ay
+                                {% if not user.is_premium and not user.is_admin %}🔒 Premium{% endif %}</option>
+                            <option value="6" {% if not user.is_premium and not user.is_admin %}disabled{% endif %}>6 Ay
+                                {% if not user.is_premium and not user.is_admin %}🔒 Premium{% endif %}</option>
+                            <option value="12" {% if not user.is_premium and not user.is_admin %}disabled{% endif %}>12
+                                Ay {% if not user.is_premium and not user.is_admin %}🔒 Premium{% endif %}</option>
+                        </select>
+                        <label
+                            style="font-size: 0.85em; color: var(--text-secondary); margin-top: 8px; display: block;">Portföyde
+                            Hisse Sayısı</label>
+                        <select id="investTopN" class="styled-select" style="margin-bottom: 10px;">
+                            <option value="3">3 Hisse</option>
+                            <option value="5">5 Hisse</option>
+                            <option value="10">10 Hisse</option>
+                            <option value="30" selected>BIST30 (Tümü)</option>
+                        </select>
+                        <label style="font-size: 0.85em; color: var(--text-secondary); margin-top: 8px; display: block;">Risk Profiliniz</label>
+                        <select id="investRiskProfile" class="styled-select" style="margin-bottom: 10px;">
+                            <option value="low">Düşük Risk (Min Volatilite - Koruyucu)</option>
+                            <option value="medium" selected>Orta Risk (Dengeli)</option>
+                            <option value="high">Yüksek Risk (Max Sharpe - Agresif)</option>
+                        </select>
+                        <label
+                            style="font-size: 0.85em; color: var(--text-secondary); margin-top: 8px; display: block;">Yatırım
+                            Tutarı (₺)</label>
+                        <input type="number" id="investAmount" placeholder="Örn: 10000" min="1" step="100"
+                            style="margin-bottom: 10px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border-color); width: 100%; max-width: 200px;">
+                        <button onclick="runMlOptimizationWithHorizon()" class="hero-btn hero-btn-primary">Optimizasyonu
+                            Çalıştır</button>
+                    </div>
+                </div>
+            </div>

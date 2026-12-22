@@ -154,6 +154,7 @@
         <div class="nav">
             <a href="/">Ana Sayfa</a>
             <a href="/compare">MPT vs AI/ML</a>
+            {% if current_user.is_authenticated %}<a href="/hesap">Hesabım</a>{% endif %}
         </div>
         
         <h1>📊 Model Tahmin Performans Özeti</h1>
@@ -335,6 +336,7 @@
         // Sayfa yüklendiğinde verileri çek
         loadForecastSummary();
     </script>
+    {% include '_legal_footer.html' %}
 </body>
 </html>
 

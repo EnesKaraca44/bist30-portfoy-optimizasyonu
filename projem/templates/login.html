@@ -30,6 +30,7 @@
             color: var(--text-main);
             min-height: 100vh;
             display: flex;
+            flex-direction: column;
             align-items: center;
             justify-content: center;
             padding: 24px;
@@ -184,6 +185,42 @@
             color: #15803d;
             border: 1px solid #dcfce7;
         }
+
+        .msg-info,
+        .msg-message {
+            background: #eff6ff;
+            color: #1d4ed8;
+            border: 1px solid #dbeafe;
+        }
+
+        .forgot-link {
+            display: block;
+            text-align: right;
+            margin-top: 8px;
+            font-size: 0.85em;
+            color: var(--primary);
+            text-decoration: none;
+            font-weight: 500;
+        }
+
+        .forgot-link:hover {
+            text-decoration: underline;
+        }
+
+        .resend-form {
+            margin: -12px 0 24px;
+            text-align: center;
+        }
+
+        .resend-form button {
+            background: none;
+            border: none;
+            color: var(--primary);
+            font-weight: 600;
+            cursor: pointer;
+            font-size: 0.9em;
+            font-family: inherit;
+        }
     </style>
 </head>
 
@@ -199,9 +236,18 @@
         <div class="msg msg-error">{{ error }}</div>
         {% endif %}
 
-        {% with messages = get_flashed_messages() %}
+        {% if unverified_email %}
+        <form method="POST" action="{{ url_for('resend_verification') }}" class="resend-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="email" value="{{ unverified_email }}">
+            <button type="submit">Doğrulama e-postasını tekrar gönder</button>
+        </form>
+        {% endif %}
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages and not error %}
-        <div class="msg msg-error">{{ messages[-1] }}</div>
+        {% set category, text = messages[-1] %}
+        <div class="msg msg-{{ 'error' if category == 'error' else ('success' if category == 'success' else 'info') }}">{{ text }}</div>
         {% endif %}
         {% endwith %}
 
@@ -221,6 +267,7 @@
                 <label for="password">Şifre</label>
                 <input type="password" id="password" name="password" required placeholder="••••••••"
                     autocomplete="current-password">
+                <a href="{{ url_for('forgot_password') }}" class="forgot-link">Şifremi unuttum</a>
             </div>
 
             <button type="submit" class="submit-btn">Giriş Yap</button>
@@ -232,6 +279,7 @@
             <a href="/" class="back-to-site">← Ana Sayfaya Dön</a>
         </div>
     </div>
+    {% include '_legal_footer.html' %}
 </body>
 
 </html>

@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    {% include '_csrf.html' %}
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Yönetici Paneli - PortföyOptim</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #0a0e17;
+            --card: #111827;
+            --card-2: #1e293b;
+            --border: #1f2937;
+            --text: #e2e8f0;
+            --muted: #94a3b8;
+            --primary: #0ea5e9;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; padding: 32px 20px; }
+        .container { max-width: 1280px; margin: 0 auto; }
+        a { color: var(--primary); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .topbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
+        h1 { font-size: 1.6em; font-weight: 700; }
+        h2 { font-size: 1.15em; font-weight: 600; margin-bottom: 14px; }
+        .muted { color: var(--muted); font-size: 0.85em; }
+        .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px; margin-bottom: 24px; }
+        .flash { padding: 12px 16px; border-radius: 10px; margin-bottom: 12px; font-size: 0.92em; border: 1px solid; }
+        .flash.success { background: rgba(16,185,129,.1); border-color: rgba(16,185,129,.4); color: #6ee7b7; }
+        .flash.error { background: rgba(239,68,68,.1); border-color: rgba(239,68,68,.4); color: #fca5a5; }
+        .flash.info { background: rgba(14,165,233,.1); border-color: rgba(14,165,233,.4); color: #7dd3fc; }
+        .search { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+        input[type=text], input[type=search], input[type=date], select {
+            background: var(--card-2); border: 1px solid #334155; color: var(--text);
+            border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 0.88em;
+        }
+        input[type=search] { min-width: 260px; }
+        button { font: inherit; font-size: 0.82em; font-weight: 600; border: none; border-radius: 8px; padding: 7px 11px; cursor: pointer; color: #fff; background: #334155; white-space: nowrap; }
+        button:hover { filter: brightness(1.15); }
+        button.primary { background: var(--primary); }
+        button.success { background: #059669; }
+        button.danger { background: #b91c1c; }
+        button.warning { background: #b45309; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.88em; }
+        th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+        th { color: var(--muted); font-weight: 600; font-size: 0.8em; text-transform: uppercase; letter-spacing: .03em; }
+        tr:hover td { background: rgba(148,163,184,.04); }
+        .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.78em; font-weight: 600; }
+        .b-premium { background: rgba(16,185,129,.15); color: #6ee7b7; }
+        .b-expired { background: rgba(245,158,11,.15); color: #fcd34d; }
+        .b-free { background: rgba(148,163,184,.12); color: var(--muted); }
+        .b-admin { background: rgba(14,165,233,.15); color: #7dd3fc; }
+        .b-yes { color: #6ee7b7; } .b-no { color: var(--muted); }
+        .actions form { display: inline-flex; gap: 4px; align-items: center; margin: 2px 4px 2px 0; flex-wrap: wrap; }
+        .actions details { margin-top: 4px; }
+        .actions summary { cursor: pointer; color: var(--muted); font-size: 0.82em; }
+        .actions .panel { margin-top: 8px; padding: 10px; background: var(--card-2); border-radius: 10px; display: flex; flex-direction: column; gap: 6px; }
+        .pager { display: flex; gap: 12px; align-items: center; margin-top: 16px; font-size: 0.9em; }
+        .table-wrap { overflow-x: auto; }
+        .empty { color: var(--muted); padding: 16px 0; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="topbar">
+        <div>
+            <h1>🛡️ Yönetici Paneli</h1>
+            <div class="muted">Kullanıcılar ve Premium abonelik yönetimi · Online ödeme henüz yok; Premium buradan elle verilir.</div>
+        </div>
+        <div><a href="/">← Ana sayfa</a> · <a href="/abonelik">Abonelik sayfası</a></div>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+            <div class="flash {{ category if category in ['success', 'error', 'info'] else 'info' }}">{{ message }}</div>
+        {% endfor %}
+    {% endwith %}
+
+    <div class="card">
+        <h2>Kullanıcılar <span class="muted">({{ total }})</span></h2>
+        <form class="search" method="get" action="{{ url_for('admin_panel') }}">
+            <input type="search" name="q" value="{{ q }}" placeholder="E-posta ile ara..." aria-label="E-posta ile ara">
+            <button type="submit" class="primary">Ara</button>
+            {% if q %}<a href="{{ url_for('admin_panel') }}" style="align-self:center">Temizle</a>{% endif %}
+        </form>
+
+        {% if users %}
+        <div class="table-wrap">
+        <table>
+            <thead>
+            <tr>
+                <th>ID</th>
+                <th>E-posta</th>
+                <th>Kayıt</th>
+                <th>Premium</th>
+                <th>Bitiş</th>
+                <th>Admin</th>
+                {% if has_verified %}<th>Doğrulandı</th>{% endif %}
+                <th>İşlemler</th>
+            </tr>
+            </thead>
+            <tbody>
+            {% for u in users %}
+            <tr>
+                <td>{{ u.id }}</td>
+                <td>{{ u.email }}{% if u.id == current_user.id %} <span class="muted">(siz)</span>{% endif %}</td>
+                <td class="muted">{{ (u.created_at or '')[:16] }}</td>
+                <td>
+                    {% if u.is_premium and not u.expired %}<span class="badge b-premium">Premium</span>
+                    {% elif u.expired %}<span class="badge b-expired">Süresi doldu</span>
+                    {% else %}<span class="badge b-free">Ücretsiz</span>{% endif %}
+                </td>
+                <td>
+                    {% if u.unlimited %}<span class="muted">Süresiz</span>
+                    {% elif u.premium_until_display %}{{ u.premium_until_display }} <span class="muted">UTC</span>
+                    {% else %}<span class="muted">—</span>{% endif %}
+                </td>
+                <td>{% if u.is_admin %}<span class="badge b-admin">Admin</span>{% else %}<span class="b-no">—</span>{% endif %}</td>
+                {% if has_verified %}
+                <td>{% if u.verified %}<span class="b-yes">✓</span>{% else %}<span class="b-no">✗</span>{% endif %}</td>
+                {% endif %}
+                <td class="actions">
+                    <form method="post" action="{{ url_for('admin_grant_premium', user_id=u.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="q" value="{{ q }}"><input type="hidden" name="page" value="{{ page }}">
+                        <input type="hidden" name="mode" value="days">
+                        <select name="days" aria-label="Süre">
+                            {% for d in grant_days %}<option value="{{ d }}">{{ d }} gün</option>{% endfor %}
+                        </select>
+                        <button type="submit" class="success">Premium ver</button>
+                    </form>
+                    {% if u.is_premium %}
+                    <form method="post" action="{{ url_for('admin_extend_premium', user_id=u.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="q" value="{{ q }}"><input type="hidden" name="page" value="{{ page }}">
+                        <select name="days" aria-label="Uzatma süresi">
+                            {% for d in grant_days %}<option value="{{ d }}">+{{ d }} gün</option>{% endfor %}
+                        </select>
+                        <button type="submit" class="primary">Uzat</button>
+                    </form>
+                    <form method="post" action="{{ url_for('admin_revoke_premium', user_id=u.id) }}"
+                          onsubmit="return confirm('Bu kullanıcının Premium erişimi kaldırılsın mı?');">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="q" value="{{ q }}"><input type="hidden" name="page" value="{{ page }}">
+                        <button type="submit" class="danger">Premium kaldır</button>
+                    </form>
+                    {% endif %}
+                    <details>
+                        <summary>Diğer işlemler</summary>
+                        <div class="panel">
+                            <form method="post" action="{{ url_for('admin_grant_premium', user_id=u.id) }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="q" value="{{ q }}"><input type="hidden" name="page" value="{{ page }}">
+                                <input type="hidden" name="mode" value="custom">
+                                <input type="date" name="until" min="{{ today }}" required aria-label="Bitiş tarihi">
+                                <input type="text" name="note" maxlength="200" placeholder="Not (opsiyonel)">
+                                <button type="submit" class="success">Tarihe kadar ver</button>
+                            </form>
+                            <form method="post" action="{{ url_for('admin_grant_premium', user_id=u.id) }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="q" value="{{ q }}"><input type="hidden" name="page" value="{{ page }}">
+                                <input type="hidden" name="mode" value="unlimited">
+                                <button type="submit">Süresiz Premium ver</button>
+                            </form>
+                            {% if u.is_admin %}
+                                {% if u.id != current_user.id %}
+                                <form method="post" action="{{ url_for('admin_toggle_admin', user_id=u.id) }}"
+                                      onsubmit="return confirm('Bu kullanıcının admin yetkisi kaldırılsın mı?');">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <input type="hidden" name="q" value="{{ q }}"><input type="hidden" name="page" value="{{ page }}">
+                                    <input type="hidden" name="action" value="revoke">
+                                    <button type="submit" class="warning">Admin yetkisini al</button>
+                                </form>
+                                {% else %}
+                                <span class="muted">Kendi admin yetkinizi kaldıramazsınız.</span>
+                                {% endif %}
+                            {% else %}
+                            <form method="post" action="{{ url_for('admin_toggle_admin', user_id=u.id) }}"
+                                  onsubmit="return confirm('Bu kullanıcı admin yapılsın mı?');">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="q" value="{{ q }}"><input type="hidden" name="page" value="{{ page }}">
+                                <input type="hidden" name="action" value="grant">
+                                <button type="submit" class="warning">Admin yap</button>
+                            </form>
+                            {% endif %}
+                        </div>
+                    </details>
+                </td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+        <div class="pager">
+            {% if page > 1 %}<a href="{{ url_for('admin_panel', q=q or None, page=page - 1) }}">← Önceki</a>{% endif %}
+            <span class="muted">Sayfa {{ page }} / {{ pages }}</span>
+            {% if page < pages %}<a href="{{ url_for('admin_panel', q=q or None, page=page + 1) }}">Sonraki →</a>{% endif %}
+        </div>
+        {% else %}
+        <div class="empty">Kullanıcı bulunamadı.</div>
+        {% endif %}
+    </div>
+
+    <div class="card">
+        <h2>Son abonelik olayları</h2>
+        {% if events %}
+        <div class="table-wrap">
+        <table>
+            <thead><tr><th>Zaman (UTC)</th><th>Kullanıcı</th><th>İşlem</th><th>Plan</th><th>Bitiş</th><th>Yapan</th><th>Not</th></tr></thead>
+            <tbody>
+            {% for e in events %}
+            <tr>
+                <td class="muted">{{ (e.created_at or '')|replace('T', ' ')|replace('Z', '') }}</td>
+                <td>{{ e.email or ('#' ~ e.user_id) }}</td>
+                <td>{{ e.action_label }}</td>
+                <td class="muted">{{ e.plan or '—' }}</td>
+                <td class="muted">{{ (e.until or '—')|replace('T', ' ')|replace('Z', '') }}</td>
+                <td class="muted">{{ e.actor_email or ('#' ~ e.actor_user_id if e.actor_user_id else 'sistem') }}</td>
+                <td class="muted">{{ e.note or '' }}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+        {% else %}
+        <div class="empty">Henüz kayıtlı olay yok.</div>
+        {% endif %}
+    </div>
+</div>
+{% include '_legal_footer.html' %}
+</body>
+</html>

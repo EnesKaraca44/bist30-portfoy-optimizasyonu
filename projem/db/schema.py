@@ -156,3 +156,82 @@ def ensure_beklenen_getiriler_horizon_schema(conn=None):
     finally:
         if close_after:
             conn.close()
+
+
+# --- tahminler: bileşen (model bazlı) tahmin kolonları ---
+#
+# Sürüm 1: ensemble tahmini + yukselis_olasiligi / ham_tahmini_getiri / bias_duzeltme
+# Sürüm 2: + arima_tahmini_getiri, bl_tahmini_getiri, lstm_tahmini_getiri
+#          (model_selector ARIMA / LSTM / Ensemble performansını bu kolonlardan ölçer)
+TAHMINLER_SCHEMA_VERSION = "2"
+TAHMINLER_SCHEMA_KEY = "schema_version.tahminler"
+
+# Bileşen tahmin kolonları (hepsi NULL olabilir; eski satırlarda NULL kalır)
+TAHMINLER_COMPONENT_COLUMNS = (
+    "arima_tahmini_getiri",  # ham ARIMA tahmini (BL öncesi)
+    "bl_tahmini_getiri",     # Black-Litterman ile dengelenmiş ARIMA görüşü (ensemble girdisi)
+    "lstm_tahmini_getiri",   # LSTM tahmini (aynı ufka çevrilmiş)
+)
+
+# Sonradan eklenen (ALTER TABLE ile tamamlanabilen) opsiyonel kolonlar, sırasıyla
+TAHMINLER_OPTIONAL_COLUMNS = (
+    "yukselis_olasiligi",
+    "ham_tahmini_getiri",
+    "bias_duzeltme",
+) + TAHMINLER_COMPONENT_COLUMNS
+
+_TAHMINLER_DDL = """
+    CREATE TABLE IF NOT EXISTS tahminler (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ticker TEXT NOT NULL,
+        tahmin_tarihi TEXT NOT NULL,
+        tahmin_horizon INTEGER NOT NULL,
+        tahmini_getiri REAL,
+        gerceklesen_getiri REAL,
+        tahmin_hatasi REAL,
+        model_tipi TEXT,
+        yukselis_olasiligi REAL,
+        ham_tahmini_getiri REAL,
+        bias_duzeltme REAL,
+        arima_tahmini_getiri REAL,
+        bl_tahmini_getiri REAL,
+        lstm_tahmini_getiri REAL,
+        UNIQUE(ticker, tahmin_tarihi, tahmin_horizon)
+    )
+"""
+
+
+def table_columns(conn, table_name):
+    return {row[1] for row in conn.execute(f'PRAGMA table_info("{table_name}")').fetchall()}
+
+
+def ensure_tahminler_schema(conn):
+    """
+    tahminler tablosunu oluştur / eksik kolonları ekle (idempotent, veri kaybı yok).
+
+    - Tablo yoksa güncel şemayla oluşturulur.
+    - Varsa eksik opsiyonel kolonlar ``ALTER TABLE ... ADD COLUMN`` ile eklenir
+      (mevcut satırlarda NULL kalır — eski satırlar için bileşen tahmini uydurulmaz).
+    - Şema sürümü app_meta'ya (schema_version.tahminler) yazılır.
+    - Başka bir süreç aynı kolonu aynı anda eklerse "duplicate column" hatası yutulur.
+
+    Returns: eklenen kolon adlarının listesi. Commit bu fonksiyon içinde yapılır.
+    """
+    conn.execute(_TAHMINLER_DDL)
+    existing = table_columns(conn, "tahminler")
+    added = []
+    for col in TAHMINLER_OPTIONAL_COLUMNS:
+        if col in existing:
+            continue
+        try:
+            conn.execute(f"ALTER TABLE tahminler ADD COLUMN {col} REAL")
+            added.append(col)
+        except sqlite3.OperationalError as e:
+            if "duplicate column" not in str(e).lower():
+                raise
+    if get_meta(conn, TAHMINLER_SCHEMA_KEY) != TAHMINLER_SCHEMA_VERSION:
+        set_meta(conn, TAHMINLER_SCHEMA_KEY, TAHMINLER_SCHEMA_VERSION)
+    conn.commit()
+    if added:
+        print(f"[*] tahminler semasi yukseltildi (v{TAHMINLER_SCHEMA_VERSION}): eklenen kolonlar {', '.join(added)}")
+    return added

@@ -1,0 +1,63 @@
+    <!-- PORTFÖY DETAY MODAL -->
+    <div id="portfolioDetailModal" class="portfolio-modal-overlay" onclick="closePortfolioModal(event)">
+        <div class="portfolio-modal" onclick="event.stopPropagation()">
+            <div class="portfolio-modal-header">
+                <h2 id="portfolioModalTitle">📊 Portföy Detayları</h2>
+                <button class="close-btn" onclick="closePortfolioModal()">&times;</button>
+            </div>
+            <div class="portfolio-modal-body">
+                <div class="portfolio-stats">
+                    <div class="portfolio-stat-card">
+                        <div class="stat-value" id="modalStockCount">0</div>
+                        <div class="stat-label">Hisse Sayısı</div>
+                    </div>
+                    <div class="portfolio-stat-card">
+                        <div class="stat-value" id="modalTopWeight">0%</div>
+                        <div class="stat-label">En Yüksek Ağırlık</div>
+                    </div>
+                    <div class="portfolio-stat-card">
+                        <div class="stat-value" id="modalDate">-</div>
+                        <div class="stat-label">Kayıt Tarihi</div>
+                    </div>
+                </div>
+
+                <h3
+                    style="margin-bottom: 20px; color: var(--accent-primary); border-bottom: 1px solid var(--border-color); padding-bottom: 12px;">
+                    📋 Portföy Dağılımı</h3>
+                <table class="portfolio-weights-table">
+                    <thead>
+                        <tr>
+                            <th>Hisse</th>
+                            <th>Ağırlık</th>
+                            <th style="width: 40%;">Görsel</th>
+                        </tr>
+                    </thead>
+                    <tbody id="portfolioWeightsTableBody">
+                    </tbody>
+                </table>
+
+                <!-- AÇIKLAMA BÖLÜMÜ -->
+                <div
+                    style="margin-top: 32px; padding: 24px; background: var(--bg-primary); border-radius: 12px; border: 1px solid var(--border-color); border-left: 4px solid var(--accent-secondary);">
+                    <h4
+                        style="margin: 0 0 16px 0; color: var(--text-primary); display: flex; align-items: center; gap: 10px;">
+                        <span>📖</span> Bu Portföy Ne Anlama Geliyor?
+                    </h4>
+                    <div style="font-size: 0.9em; color: var(--text-secondary); line-height: 1.7;">
+                        <p style="margin: 0 0 12px 0;">
+                            <strong>🤖 ML Optimizasyonu:</strong> Bu ağırlıklar, LSTM, ARIMA ve GARCH modellerinin
+                            5 günlük (haftalık) tahminlerine dayalı olarak hesaplanmıştır.
+                        </p>
+                        <p style="margin: 0 0 12px 0;">
+                            <strong>📅 Zaman Ufku:</strong> Tahminler haftalık güncellenir. Bu portföy,
+                            kayıt tarihindeki piyasa verilerine göre optimize edilmiştir.
+                        </p>
+                        <p
+                            style="margin: 0; padding: 12px; background: rgba(245, 158, 11, 0.1); border-radius: 8px; color: var(--warning); border: 1px solid rgba(245, 158, 11, 0.2);">
+                            ⚠️ <strong>Uyarı:</strong> Veriler eğitim amaçlıdır, yatırım tavsiyesi değildir.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>

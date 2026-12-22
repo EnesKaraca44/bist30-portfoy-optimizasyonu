@@ -39,3 +39,40 @@ jobs:
         # Manuel scriptler scripts/check_*.py olarak adlandirildigi icin discover yalnizca testleri bulur.
         run: |
           python -m unittest discover -v -p "test_*.py"
+
+  docker:
+    # Imaj derlenir (TensorFlow'suz) ve /healthz duman testi yapilir. Gizli bilgi gerekmez.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate docker-compose.yml
+        run: docker compose --profile jobs config --quiet
+
+      - name: Build image (WITH_TF=0)
+        run: docker build --build-arg WITH_TF=0 -t bist30-mpt:ci .
+
+      - name: Smoke test (/healthz)
+        run: |
+          docker run -d --name mpt-smoke -p 8000:8000 \
+            -e SECRET_KEY=ci-only-secret-key-0123456789abcdef0123456789 \
+            bist30-mpt:ci
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8000/healthz; then
+              echo; echo "healthz OK"; break
+            fi
+            if [ "$i" -eq 60 ]; then
+              echo "healthz basarisiz"; docker logs mpt-smoke; exit 1
+            fi
+            sleep 2
+          done
+          # Konteyner root olmayan kullanici ile calismali
+          test "$(docker exec mpt-smoke id -u)" != "0"
+          # Yedekleme scripti /data birimine yazabilmeli
+          docker exec mpt-smoke python scripts/backup_db.py
+          docker logs mpt-smoke 2>&1 | tail -20
+
+      - name: Cleanup
+        if: always()
+        run: docker rm -f mpt-smoke || true

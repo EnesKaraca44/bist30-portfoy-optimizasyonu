@@ -258,7 +258,7 @@ class TestBatchPipeline(unittest.TestCase):
         out = ensemble_period_forecast(0.03, -0.70, arima_weight=0.5, lstm_weight=0.5)
         self.assertAlmostEqual(out, 0.03)
 
-    @testing_db.requires_tensorflow
+    # lstm_forecast artik TensorFlow olmadan da import edilebilir (TF opsiyonel)
     def test_compound_period_from_daily(self):
         from lstm_forecast import compound_period_from_daily
 

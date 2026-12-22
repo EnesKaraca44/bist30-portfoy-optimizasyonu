@@ -1,0 +1,48 @@
+            <!-- TOP BAR -->
+            <div class="top-bar">
+                <div class="live-ticker-shell">
+                    <span class="live-dot" aria-hidden="true"></span>
+                    <div class="live-ticker-viewport">
+                        <div id="bistLiveTicker" class="live-ticker-track">
+                            <span class="ticker-item">BIST30 canlı verileri yükleniyor...</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="header-auth">
+                    {% if user.is_authenticated %}
+                    <a href="javascript:void(0)"
+                        onclick="switchTab('profile', document.querySelector('.nav-item[onclick*=\'profile\']'))"
+                        class="header-user-wrapper" style="text-decoration: none;">
+                        <div class="user-avatar">{{ user.email[0]|upper if user.email else 'U' }}</div>
+                        <div class="header-user-info">
+                            <span class="header-user-email">{{ user.email }}</span>
+                            <div class="header-user-badges">
+                                {% if user.is_admin %}
+                                <span class="admin-badge">Admin</span>
+                                {% elif user.is_premium %}
+                                <span class="premium-badge">Premium</span>
+                                {% else %}
+                                <span class="free-badge">Ücretsiz</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </a>
+                    <a href="/hesap" class="btn-auth btn-login">Hesabım</a>
+                    <form method="POST" action="/logout" style="display: inline; margin: 0;">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn-auth btn-logout" style="cursor: pointer; font-family: inherit;">Çıkış</button>
+                    </form>
+                    {% else %}
+                    <a href="/login" class="btn-auth btn-login">Giriş</a>
+                    <a href="/register" class="btn-auth btn-register">Kayıt Ol</a>
+                    {% endif %}
+                </div>
+            </div>
+
+            {% if user.is_authenticated and not user.email_verified %}
+            <div class="email-verify-banner" role="status"
+                style="margin: 12px 24px 0; padding: 10px 16px; border-radius: 10px; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.4); color: var(--warning, #f59e0b); font-size: 0.9em;">
+                ✉️ E-posta adresiniz henüz doğrulanmadı. Gelen kutunuzdaki bağlantıya tıklayın veya
+                <a href="/hesap" style="color: inherit; font-weight: 700;">Hesabım</a> sayfasından yeni bağlantı isteyin.
+            </div>
+            {% endif %}

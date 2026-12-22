@@ -1,0 +1,416 @@
+        async function runOptimization() {
+            const tickersInput = document.getElementById('tickersInput').value;
+            const tickers = tickersInput.split(',').map(s => s.trim().toUpperCase());
+
+            if (tickers.length < 2) {
+                alert('Lütfen en az 2 hisse kodu girin.');
+                return;
+            }
+
+            showLoader(true, "📊 MPT Analizi ve Optimizasyon yapılıyor...");
+
+            try {
+                const response = await fetch('/optimize', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ tickers: tickers })
+                });
+
+                const data = await response.json();
+                showLoader(false);
+
+                if (data.error) {
+                    throw new Error(data.error);
+                }
+
+                // Render Results to the UNIFIED AREA
+                const resultArea = document.getElementById('result');
+                resultArea.innerHTML = `
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 32px;">
+                        <div class="tool-card">
+                            <h3 style="margin-top: 0;">📉 Verimlilik Sınırı (Efficient Frontier)</h3>
+                            <div id="classicMainChart" style="height: 400px;"></div>
+                        </div>
+                        <div class="tool-card">
+                            <h3 style="margin-top: 0;">🎯 Max Sharpe Portföyü</h3>
+                            <div id="classicPieChart" style="height: 350px;"></div>
+                            <div id="classicMaxSharpeResults" class="results-box" style="margin-top: 10px; border: none; background: rgba(0,0,0,0.1);"></div>
+                        </div>
+                    </div>
+                `;
+
+                resultArea.style.display = 'block';
+
+                drawGraph('classicMainChart', data.graph_json);
+                drawPieChart(data.max_sharpe_portfolio, 'classicPieChart');
+
+                const sharpeVal = data.max_sharpe_portfolio.SharpeOrani ?? data.max_sharpe_portfolio['Sharpe Oranı'];
+                let resultsHtml = `<table class="comparisonTable">`;
+                resultsHtml += `<tr><td><strong>Beklenen Getiri</strong></td><td class="delta-plus">+${(data.max_sharpe_portfolio.Getiri * 100).toFixed(2)}%</td></tr>`;
+                resultsHtml += `<tr><td><strong>Risk (Volatilite)</strong></td><td>${(data.max_sharpe_portfolio.Risk * 100).toFixed(2)}%</td></tr>`;
+                resultsHtml += `<tr><td><strong>Sharpe Oranı</strong></td><td style="font-weight: 700; color: var(--accent-primary);">${(sharpeVal || 0).toFixed(2)}</td></tr>`;
+                resultsHtml += `</table>`;
+                document.getElementById('classicMaxSharpeResults').innerHTML = resultsHtml;
+
+            } catch (error) {
+                showLoader(false);
+                handleApiError(error);
+            }
+        }
+
+        async function runBist30MlComparison() {
+            clearResults();
+            const loaderText = "🔬 BİST 30 için ML ve Klasik modeller çalıştırılıyor... Bu işlem 20-30 saniye sürebilir.";
+            showLoader(true, loaderText);
+            try {
+                const response = await fetch('/optimize_bist30_ml', { method: 'GET' });
+                const data = await response.json();
+                showLoader(false);
+                if (data.error) { throw new Error(data.error); }
+
+                window.lastMlData = data.ml_max_sharpe;
+                const ml_max = data.ml_max_sharpe;
+                const classic_max = data.classic_max_sharpe;
+
+                // Render Results to the UNIFIED AREA
+                const resultArea = document.getElementById('result');
+                resultArea.innerHTML = `
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 32px;">
+                        <div class="tool-card">
+                            <h3 style="margin-top: 0;">📍 Model Karşılaştırması (Max Sharpe)</h3>
+                            <table class="comparisonTable">
+                                <thead><tr><th>Metrik</th><th>ML Modeli</th><th>Klasik MPT</th><th>Fark</th></tr></thead>
+                                <tbody>
+                                    <tr>
+                                        <td>Getiri</td>
+                                        <td>${(ml_max.Getiri * 100).toFixed(2)}%</td>
+                                        <td>${(classic_max.Getiri * 100).toFixed(2)}%</td>
+                                        <td>${formatDelta((ml_max.Getiri - classic_max.Getiri) * 100, '%', 'return')}</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Risk</td>
+                                        <td>${(ml_max.Risk * 100).toFixed(2)}%</td>
+                                        <td>${(classic_max.Risk * 100).toFixed(2)}%</td>
+                                        <td>${formatDelta((ml_max.Risk - classic_max.Risk) * 100, '%', 'risk')}</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Sharpe Oranı</td>
+                                        <td style="font-weight:700; color:var(--accent-primary);">${ml_max.SharpeOrani.toFixed(3)}</td>
+                                        <td>${classic_max.SharpeOrani.toFixed(3)}</td>
+                                        <td>${formatDelta(ml_max.SharpeOrani - classic_max.SharpeOrani, '', 'sharpe')}</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                            <div style="margin-top: 24px;">
+                                <h4>📊 Delta Analizi (Hisse Ağırlık Değişimleri)</h4>
+                                <table class="comparisonTable"><tbody id="deltaTableBody"></tbody></table>
+                            </div>
+                        </div>
+                        <div class="tool-card">
+                            <h3 style="margin-top: 0;">🎲 Monte Carlo Simülasyonu (1 Yıllık)</h3>
+                            <div id="simulationGraph" style="height: 350px;"></div>
+                            <div class="widget-grid" style="grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin-top: 20px;">
+                                <div class="metric-card" style="padding: 12px; background: rgba(239, 68, 68, 0.05);">
+                                    <div class="metric-label" style="font-size: 0.7em;">En Kötü (Lower)</div>
+                                    <div id="sim-lower" class="metric-value" style="font-size: 0.9em;">-</div>
+                                </div>
+                                <div class="metric-card" style="padding: 12px; background: rgba(56, 189, 248, 0.05);">
+                                    <div class="metric-label" style="font-size: 0.7em;">Beklenen (Median)</div>
+                                    <div id="sim-median" class="metric-value" style="font-size: 0.9em;">-</div>
+                                </div>
+                                <div class="metric-card" style="padding: 12px; background: rgba(16, 185, 129, 0.05);">
+                                    <div class="metric-label" style="font-size: 0.7em;">En İyi (Upper)</div>
+                                    <div id="sim-upper" class="metric-value" style="font-size: 0.9em;">-</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 32px; margin-top: 32px;">
+                        <div class="tool-card">
+                            <h3>🤖 ML Portföy Ağırlıkları</h3>
+                            <div id="mlPieChart" style="height: 350px;"></div>
+                        </div>
+                        <div class="tool-card">
+                            <h3>📊 Klasik Portföy Ağırlıkları</h3>
+                            <div id="classicPieChart" style="height: 350px;"></div>
+                        </div>
+                    </div>
+
+                    <div id="savePortfolioSection" class="tool-card" style="margin-top: 32px; display: none; background: var(--gradient-accent); border: none;">
+                        <div style="display: flex; align-items: center; justify-content: space-between; gap: 24px;">
+                            <div style="color: white; flex: 1;">
+                                <h3 style="margin: 0;">✨ Analiz Sonuçlarını Kaydet</h3>
+                                <p style="margin: 4px 0 0 0; opacity: 0.9; font-size: 0.9em;">Bu ML portföyünü takip listenize ekleyerek performansını canlı izleyebilirsiniz.</p>
+                            </div>
+                            <div style="display: flex; gap: 12px; align-items: center;">
+                                <input type="text" id="portfolioNameInput" placeholder="Portföy Adı girin..." style="background: white; color: black; border: none; padding: 10px 16px; border-radius: 8px;">
+                                <button onclick="saveCurrentPortfolio()" class="hero-btn" style="background: white; color: var(--accent-primary); border: none; font-weight: 700;">Hemen Kaydet</button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+
+                resultArea.style.display = 'block';
+
+                // Render Charts
+                drawPieChart(ml_max, 'mlPieChart');
+                drawPieChart(classic_max, 'classicPieChart');
+                drawGraph('simulationGraph', data.simulation_graph);
+                drawDeltaTable(classic_max, ml_max);
+
+                // Simulation Stats
+                document.getElementById('sim-lower').innerText = data.simulation_stats.lower + " TL";
+                document.getElementById('sim-median').innerText = data.simulation_stats.median + " TL";
+                document.getElementById('sim-upper').innerText = data.simulation_stats.upper + " TL";
+
+                // Portföy kaydetme için ağırlıkları sakla
+                const mlWeights = {};
+                for (const key in data.ml_max_sharpe) {
+                    if (key !== 'Getiri' && key !== 'Risk' && key !== 'SharpeOrani') {
+                        mlWeights[key] = data.ml_max_sharpe[key];
+                    }
+                }
+                setCurrentWeights(mlWeights);
+
+            } catch (error) {
+                showLoader(false);
+                handleApiError(error);
+            }
+        }
+
+        async function getSingleStockForecast() {
+            clearResults();
+            const selectedTicker = document.getElementById('singleTickerSelect').value;
+            showLoader(true, `🔍 ${selectedTicker} için AI Tahminleri yükleniyor...`);
+
+            try {
+                const response = await fetch(`/get_single_stock_forecast?ticker=${selectedTicker}`);
+                const data = await response.json();
+                showLoader(false);
+
+                if (data.error) {
+                    const msg = data.message || data.error;
+                    throw new Error(response.status === 403 ? msg + ' Premium için /abonelik sayfasına gidin.' : msg);
+                }
+
+                const forecast = data.forecast * 100;
+                const risk = data.risk_forecast * 100;
+                const sharpe = data.sharpe_ratio || 0;
+                const isPositive = forecast > 0;
+                const probUp = data.probability_up;
+                const weeklyProb = data.weekly_probability_up;
+                let probHtml = '';
+                if (probUp != null) {
+                    const probColor = probUp >= 55 ? 'var(--success)' : (probUp <= 45 ? 'var(--danger)' : 'var(--warning)');
+                    const probLabel = probUp >= 55 ? 'Yükseliş' : (probUp <= 45 ? 'Düşüş' : 'Nötr');
+                    probHtml = `
+                        <div class="metric-card" style="margin-top: 16px; background: rgba(34, 197, 94, 0.05); text-align: center; border: 1px solid rgba(34, 197, 94, 0.2);">
+                            <div class="metric-label">Yıllık Yükseliş Olasılığı</div>
+                            <div class="metric-value" style="font-size: 2em; color: ${probColor};">%${probUp.toFixed(0)} <span style="font-size: 0.5em;">(${probLabel})</span></div>
+                            ${weeklyProb != null ? `<p style="margin-top: 8px; font-size: 0.85em; color: var(--text-muted);">Haftalık tahmin olasılığı: %${weeklyProb.toFixed(0)}</p>` : ''}
+                        </div>
+                    `;
+                }
+
+                const resultsPanel = document.getElementById('unifiedResultsArea');
+                const resultArea = document.getElementById('result');
+                resultArea.innerHTML = `
+                    <div class="tool-card" style="max-width: 600px; margin: 0 auto; border: 1px solid var(--border-color); box-shadow: var(--shadow-lg);">
+                        <div style="text-align: center; margin-bottom: 24px;">
+                            <h2 style="margin: 0; color: var(--accent-primary);">${data.ticker} - Bireysel Tahmin Analizi</h2>
+                            <p style="color: var(--text-muted); font-size: 0.9em;">Model: Ensemble LSTM + ARIMA + GARCH</p>
+                            <p style="margin-top: 8px; padding: 6px 12px; background: rgba(14, 165, 233, 0.1); border-radius: 8px; font-size: 0.85em; color: var(--accent-primary); display: inline-block;">
+                                📅 Tüm veriler <strong>yıllık (12 ay)</strong> bazlıdır — getiri ve risk tahminleri yıllıklandırılmış değerlerdir.
+                            </p>
+                        </div>
+                        
+                        <div class="widget-grid" style="grid-template-columns: 1fr 1fr; gap: 16px;">
+                            <div class="metric-card" style="background: var(--bg-secondary); border: 1px solid var(--border-color);">
+                                <div class="metric-label">Beklenen Getiri <span style="font-weight: 400; color: var(--text-muted);">(yıllık)</span></div>
+                                <div class="metric-value ${isPositive ? 'delta-plus' : 'delta-minus'}" style="font-size: 1.5em;">${isPositive ? '+' : ''}${forecast.toFixed(2)}%</div>
+                            </div>
+                            <div class="metric-card" style="background: var(--bg-secondary); border: 1px solid var(--border-color);">
+                                <div class="metric-label">Öngörülen Tahmini Risk <span style="font-weight: 400; color: var(--text-muted);">(yıllık)</span></div>
+                                <div class="metric-value" style="font-size: 1.5em; color: var(--warning);">${risk.toFixed(2)}%</div>
+                            </div>
+                        </div>
+
+                        <div class="metric-card" style="margin-top: 16px; background: rgba(14, 165, 233, 0.05); text-align: center; border: 1px solid rgba(14, 165, 233, 0.2);">
+                            <div class="metric-label">Sharpe Oranı (Bireysel)</div>
+                            <div class="metric-value" style="font-size: 2em; color: ${sharpe > 1 ? 'var(--success)' : sharpe > 0.5 ? 'var(--warning)' : 'var(--danger)'};">${sharpe.toFixed(2)}</div>
+                            <p style="margin-top: 8px; font-size: 0.8em; color: var(--text-muted);">
+                                ${sharpe > 1 ? 'Yüksek verimlilik potansiyeli.' : 'Düşük/Orta verimlilik potansiyeli.'}
+                            </p>
+                        </div>
+                        ${probHtml}
+                        
+                        <div style="margin-top: 24px; padding: 16px; border-radius: 8px; background: var(--bg-secondary); font-size: 0.85em; color: var(--text-secondary);">
+                            <strong>Bilgi:</strong> Portföy optimizasyonu sadece bireysel Sharpe'a değil, hisselerin arasındaki korelasyona da bakarak "Portföy Sharpe Oranını" maksimize eder.
+                        </div>
+                    </div>
+                `;
+                if (resultsPanel) resultsPanel.style.display = 'block';
+                resultArea.style.display = 'block';
+
+                // Scroll to results
+                resultsPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+            } catch (error) {
+                showLoader(false);
+                handleApiError(error);
+            }
+        }
+        // GLOBAL DEĞİŞKEN: ML Sonuçlarını saklamak için
+        let globalMlData = null;
+
+        // MEVCUT runBist30MlComparison FONKSİYONUNA EKLEME:
+        // (Bu fonksiyonun içinde 'const ml_max = data.ml_max_sharpe;' satırından hemen sonra şunu ekle)
+        // globalMlData = data.ml_max_sharpe; 
+        // (Eğer mevcut fonksiyonu değiştirmek zor gelirse, aşağıdakini ekle, çalışır)
+
+        // --- YENİ FONKSİYON: YATIRIM DAĞITICI ---
+        async function runMlOptimizationWithHorizon() {
+            clearResults();
+            const horizonMonths = document.getElementById('investHorizon').value;
+            const topN = document.getElementById('investTopN') ? document.getElementById('investTopN').value : '30';
+            const riskProfile = document.getElementById('investRiskProfile') ? document.getElementById('investRiskProfile').value : 'medium';
+            showLoader(true, `🚀 ${horizonMonths} Aylık BIST30 ML Optimizasyonu (${topN === '30' ? 'Tümü' : topN + ' hisse'}) yapılıyor...`, false);
+
+            try {
+                const response = await fetch(`/optimize_bist30_ml_with_horizon?months=${horizonMonths}&top_n=${topN}&risk_profile=${riskProfile}`);
+                const data = await response.json();
+                showLoader(false);
+
+                if (data.error) {
+                    const msg = data.message || data.error;
+                    throw new Error(response.status === 403 ? msg + ' Premium için /abonelik sayfasına gidin.' : msg);
+                }
+
+                const portfolioData = data.selected_portfolio || data.ml_max_sharpe;
+
+                const resultsPanel = document.getElementById('unifiedResultsArea');
+                const resultArea = document.getElementById('result');
+
+                const meta = ['Getiri', 'Risk', 'SharpeOrani'];
+                const weightsList = Object.entries(portfolioData).filter(([k, v]) => !meta.includes(k) && typeof v === 'number' && v > 0.001).sort((a, b) => b[1] - a[1]);
+                const stockCount = weightsList.length;
+                const amountInput = document.getElementById('investAmount');
+                const amount = amountInput && amountInput.value ? parseFloat(amountInput.value) : 0;
+
+                window.lastMlWeightsList = weightsList;
+                function buildTutarTable(amt, weights) {
+                    if (!amt || amt <= 0 || !weights.length) return '';
+                    return `
+                        <h4 style="margin: 20px 0 12px 0; color: var(--text-primary);">💰 Tutara Göre Dağılım (${amt.toLocaleString('tr-TR')} ₺)
+                            <button type="button" onclick="updateTutarAllocation()" class="hero-btn" style="margin-left: 12px; padding: 4px 12px; font-size: 0.8em;">Tutarı Güncelle</button>
+                        </h4>
+                        <table class="comparisonTable" style="font-size: 0.9em;">
+                            <thead><tr><th>Hisse</th><th>Ağırlık</th><th>Tutar (₺)</th></tr></thead>
+                            <tbody>
+                                ${weights.map(([ticker, w]) => {
+                        const tutar = (w * amt).toFixed(2);
+                        return `<tr><td><strong>${ticker}</strong></td><td>%${(w * 100).toFixed(2)}</td><td>${parseFloat(tutar).toLocaleString('tr-TR')} ₺</td></tr>`;
+                    }).join('')}
+                            </tbody>
+                        </table>
+                    `;
+                }
+                window.updateTutarAllocation = function () {
+                    const amt = document.getElementById('investAmount')?.value ? parseFloat(document.getElementById('investAmount').value) : 0;
+                    const container = document.getElementById('tutarAllocationContainer');
+                    if (container && window.lastMlWeightsList) {
+                        container.innerHTML = buildTutarTable(amt, window.lastMlWeightsList) || '<p style="font-size: 0.85em; color: var(--text-muted);">Tutara göre dağılım için yatırım tutarı girin.</p>';
+                    }
+                };
+                const tutarTableHtml = amount > 0 && weightsList.length > 0
+                    ? '<div id="tutarAllocationContainer">' + buildTutarTable(amount, weightsList) + '</div>'
+                    : '<div id="tutarAllocationContainer"><p style="font-size: 0.85em; color: var(--text-muted);">Tutara göre dağılım için yatırım tutarı girin ve Optimizasyonu Çalıştırın.</p></div>';
+
+                const regimeBoxHtml = (() => {
+                    const ri = data.regime_info;
+                    if (!ri) {
+                        return `<div style="margin-top: 24px; padding: 16px; background: rgba(14, 165, 233, 0.05); border-radius: 12px; font-size: 0.85em; color: var(--text-secondary); border: 1px solid rgba(14, 165, 233, 0.2);">
+                                <strong>Yapay Zeka Kararı (Neden Bu Portföy?):</strong><br>
+                                ${data.explain_text || 'Bu portföy, seçilen vade için yapay zeka tahminlerine göre oluşturuldu.'}
+                            </div>`;
+                    }
+                    const regimeIcon = ri.regime === 'bull' ? '📈' : (ri.regime === 'bear' ? '📉' : '↔️');
+                    return `<div style="margin-top: 24px; padding: 16px; background: rgba(14, 165, 233, 0.05); border-radius: 12px; font-size: 0.88em; color: var(--text-secondary); border: 1px solid rgba(14, 165, 233, 0.2); line-height: 1.55;">
+                        <strong style="color: var(--text-primary);">Yapay Zeka Kararı — Neden Bu Portföy?</strong>
+                        <div style="margin-top: 12px; padding: 12px; background: white; border-radius: 10px; border: 1px solid var(--border-color);">
+                            <div style="font-weight: 700; color: var(--text-primary); margin-bottom: 4px;">${regimeIcon} Piyasa görünümü: ${ri.regime_title}</div>
+                            <div style="margin-bottom: 10px;">${ri.regime_detail}</div>
+                            <div style="font-weight: 700; color: var(--text-primary); margin-bottom: 4px;">🎯 Hisse seçim stratejisi: ${ri.strategy_title}</div>
+                            <div style="margin-bottom: 10px;">${ri.strategy_detail}</div>
+                            <div style="font-size: 0.92em; color: var(--text-muted);">${ri.confidence_note}</div>
+                        </div>
+                        <p style="margin: 12px 0 0 0; font-size: 0.92em;">${ri.risk_profile_text || ''}</p>
+                    </div>`;
+                })();
+
+                resultArea.innerHTML = `
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 32px;">
+                        <div class="tool-card" style="border: 1px solid var(--border-color); box-shadow: var(--shadow-lg);">
+                            <h3 style="margin-top: 0; color: var(--text-primary);">🌐 ${horizonMonths} Aylık Tahmini Dağılım (${stockCount} hisse)</h3>
+                            <div id="horizonPieChart" style="height: 400px;"></div>
+                            ${tutarTableHtml}
+                        </div>
+                        <div class="tool-card" style="border: 1px solid var(--border-color); box-shadow: var(--shadow-lg);">
+                            <h3 style="margin-top: 0; color: var(--text-primary);">📈 Performans Metrikleri (${horizonMonths} Ay)</h3>
+                            <table class="comparisonTable">
+                                <tr><td><strong>Hedef Beklenen Getiri</strong></td><td class="delta-plus">+${(portfolioData.Getiri * 100).toFixed(2)}%</td></tr>
+                                <tr><td><strong>Tahmini Risk</strong></td><td>${(portfolioData.Risk * 100).toFixed(2)}%</td></tr>
+                                <tr><td><strong>Yıllıklandırılmış Sharpe</strong></td><td style="font-weight: 700; color: var(--accent-primary);">${portfolioData.SharpeOrani.toFixed(2)}</td></tr>
+                            </table>
+                            ${amount <= 0 ? '<p style="font-size: 0.85em; color: var(--text-muted); margin-top: 12px;">💡 Tutara göre dağılım için yukarıdan yatırım tutarı girin.</p>' : ''}
+                            ${regimeBoxHtml}
+                        </div>
+                    </div>
+                    
+                    <div class="tool-card" style="margin-top: 32px; border: 1px solid var(--border-color); box-shadow: var(--shadow-lg);">
+                        <h3 style="margin-top: 0; color: var(--text-primary);">📊 Senin Portföyün vs BIST100 (Son 1 Yıl Backtest)</h3>
+                        <p style="font-size: 0.85em; color: var(--text-secondary); margin-bottom: 16px;">Yapay zekanın sizin için kurduğu bu portföye tam 1 yıl önce (eşit ağırlıklarla) yatırım yapsaydınız paranız nasıl değişirdi?</p>
+                        <div id="backtestChartArea" style="min-height: 450px; width: 100%; background: #f8fafc; border-radius: 12px; overflow: hidden; position: relative;">
+                            <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: var(--text-muted);">Grafik yükleniyor...</div>
+                        </div>
+                    </div>
+
+                    <div id="savePortfolioSectionHorizon" class="tool-card" style="margin-top: 24px; padding: 20px 24px; background: linear-gradient(135deg, #0ea5e9, #0d9488); border: none; display: flex; align-items: center; justify-content: space-between; gap: 24px; border-radius: 16px;">
+                        <div style="color: white;">
+                            <h3 style="margin: 0; font-size: 1.1em;">✨ Bu portföyü kaydet</h3>
+                            <p style="margin: 4px 0 0 0; opacity: 0.9; font-size: 0.9em;">Takip listenize ekleyerek performansını izleyebilirsiniz.</p>
+                        </div>
+                        <div style="display: flex; gap: 12px; align-items: center;">
+                            <input type="text" id="portfolioNameInputHorizon" placeholder="Portföy adı..." style="background: white; color: #0f172a; border: none; padding: 10px 16px; border-radius: 10px; min-width: 180px;">
+                            <button onclick="saveCurrentPortfolioFromHorizon()" class="hero-btn" style="background: white; color: #0ea5e9; border: none; font-weight: 700;">Kaydet</button>
+                        </div>
+                    </div>
+                `;
+
+                if (resultsPanel) resultsPanel.style.display = 'block';
+                resultArea.style.display = 'block';
+                resultsPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                drawPieChart(portfolioData, 'horizonPieChart');
+                
+                if (data.backtest_graph_json) {
+                    const backtestData = JSON.parse(data.backtest_graph_json);
+                    Plotly.newPlot('backtestChartArea', backtestData.data, backtestData.layout, {responsive: true});
+                } else {
+                    document.getElementById('backtestChartArea').innerHTML = '<span style="color: var(--text-muted);">Backtest grafiği oluşturulamadı (Veri yetersiz olabilir).</span>';
+                }
+
+                // Portföy kaydetme için ağırlıkları sakla
+                const mlWeights = {};
+                for (const key in portfolioData) {
+                    if (key !== 'Getiri' && key !== 'Risk' && key !== 'SharpeOrani') {
+                        mlWeights[key] = portfolioData[key];
+                    }
+                }
+                setCurrentWeights(mlWeights);
+
+            } catch (error) {
+                showLoader(false);
+                handleApiError(error);
+            }
+        }

@@ -1,0 +1,64 @@
+            <!-- SECTION: PROFILE -->
+            {% if user.is_authenticated %}
+            <div id="tab-profile" class="dashboard-section" style="max-width: 700px; margin: 0 auto;">
+                <div style="display: flex; align-items: center; gap: 16px; margin-bottom: 32px;">
+                    <div
+                        style="width: 56px; height: 56px; border-radius: 50%; background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary)); color: white; display: flex; align-items: center; justify-content: center; font-size: 1.5em; font-weight: 700;">
+                        {{ user.email[0]|upper if user.email else 'U' }}</div>
+                    <div>
+                        <h1 style="margin: 0; font-size: 1.8em; color: var(--text-primary);">Profilim</h1>
+                        <p style="margin: 4px 0 0 0; color: var(--text-muted); font-size: 0.95em;">Hesap bilgileriniz
+                        </p>
+                    </div>
+                </div>
+                <div class="tool-card"
+                    style="border: 1px solid var(--border-color); padding: 28px; border-radius: 16px;">
+                    <table class="comparisonTable" style="margin: 0;">
+                        <tbody>
+                            <tr>
+                                <td style="font-weight: 600; color: var(--text-muted);">E-posta</td>
+                                <td>{{ user.email }}</td>
+                            </tr>
+                            <tr>
+                                <td style="font-weight: 600; color: var(--text-muted);">Üyelik Tipi</td>
+                                <td>{% if user.is_admin %}<span class="admin-badge">Admin</span>
+                                    {% elif user.is_premium %}<span class="premium-badge">Premium</span>
+                                    {% else %}<span class="free-badge">Ücretsiz</span>{% endif %}</td>
+                            </tr>
+                            {% if user.created_at %}
+                            <tr>
+                                <td style="font-weight: 600; color: var(--text-muted);">Kayıt Tarihi</td>
+                                <td>{{ user.created_at[:10] if user.created_at else '-' }}</td>
+                            </tr>
+                            {% endif %}
+                        </tbody>
+                    </table>
+                    <div style="margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--border-color);">
+                        <a href="/hesap" class="btn-auth btn-login" style="display: inline-block;">Hesap Ayarları</a>
+                        <form method="POST" action="/logout" style="display: inline; margin: 0;">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn-auth btn-logout" style="display: inline-block; cursor: pointer; font-family: inherit;">Oturumu Kapat</button>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Kaydedilen Portföylerim (Profil) -->
+                <div class="tool-card"
+                    style="margin-top: 32px; border: 1px solid var(--border-color); padding: 28px; border-radius: 16px;">
+                    <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 20px;">
+                        <div
+                            style="width: 40px; height: 40px; border-radius: 10px; background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary)); display: flex; align-items: center; justify-content: center; font-size: 1.2em;">
+                            📁</div>
+                        <div>
+                            <h3 style="margin: 0; font-size: 1.2em; color: var(--text-primary);">Kaydedilen Portföylerim
+                            </h3>
+                            <p style="margin: 2px 0 0 0; font-size: 0.85em; color: var(--text-muted);">AI tahminlerinden
+                                kaydettiğiniz portföyler</p>
+                        </div>
+                    </div>
+                    <div id="profileSavedPortfoliosList">
+                        <p style="color: var(--text-muted); font-size: 0.9em;">Portföyleriniz yükleniyor...</p>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
