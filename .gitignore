@@ -36,3 +36,14 @@ Thumbs.db
 # Secrets & local env
 .env
 **/.env
+.secret_key
+
+# Veritabani dosyalari (yerelde kalir, git'e girmez)
+*.db
+*.db-wal
+*.db-shm
+*.db.bak
+*.db.bak-wal
+*.db.bak-shm
+*.sqlite
+*.sqlite3

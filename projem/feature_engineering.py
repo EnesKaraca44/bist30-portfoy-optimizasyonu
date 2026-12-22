@@ -465,7 +465,7 @@ def prepare_rolling_exogenous_for_arima(prices, returns, volume=None, n_features
             pass
 
     df = df.replace([np.inf, -np.inf], np.nan)
-    df = df.fillna(method='ffill').fillna(0)
+    df = df.ffill().fillna(0)  # pandas 3: fillna(method=...) kaldirildi
     
     # Returns ile hizala (ortak indeks)
     common_idx = df.index.intersection(returns.index)

@@ -8,6 +8,8 @@ import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import testing_db  # noqa: F401  (proje importlarindan once: gercek DB'yi korur, agi kapatir)
+
 
 class TestPortfolioVar(unittest.TestCase):
     def test_known_three_asset_portfolio(self):

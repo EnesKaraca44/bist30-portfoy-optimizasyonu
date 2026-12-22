@@ -6,6 +6,8 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import testing_db  # noqa: F401  (proje importlarindan once: gercek DB'yi korur, agi kapatir)
+
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 
 GEREKLI_GECMIS_ALANLAR = {

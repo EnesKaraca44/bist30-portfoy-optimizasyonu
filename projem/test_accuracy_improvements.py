@@ -15,6 +15,13 @@ import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import testing_db  # noqa: F401  (proje importlarindan once: gercek DB'yi korur, agi kapatir)
+
+
+def setUpModule():
+    # Sentetik serilerde np.random kullanan testler deterministik olsun
+    np.random.seed(1234)
+
 
 class TestVolatilityClip(unittest.TestCase):
     def test_low_vol_narrow_clip(self):
@@ -244,11 +251,14 @@ class TestBatchPipeline(unittest.TestCase):
         cap_12 = arima_volatility_period_cap(daily, 12, 252)
         self.assertLess(cap_1, cap_12)
         self.assertLess(cap_12, 0.80)
+
+    def test_ensemble_period_forecast_ignores_extreme_lstm(self):
         from forecasting.batch_pipeline import ensemble_period_forecast
 
         out = ensemble_period_forecast(0.03, -0.70, arima_weight=0.5, lstm_weight=0.5)
         self.assertAlmostEqual(out, 0.03)
 
+    @testing_db.requires_tensorflow
     def test_compound_period_from_daily(self):
         from lstm_forecast import compound_period_from_daily
 
@@ -257,11 +267,6 @@ class TestBatchPipeline(unittest.TestCase):
         self.assertLess(period, 0.15)
 
     def test_normalize_horizon_months(self):
-        from services.helpers import normalize_horizon_months
-
-        self.assertEqual(normalize_horizon_months(6), 6)
-        self.assertEqual(normalize_horizon_months(5), 6)
-        self.assertEqual(normalize_horizon_months(11), 12)
         from services.helpers import normalize_horizon_months
 
         self.assertEqual(normalize_horizon_months(6), 6)
@@ -366,20 +371,26 @@ class TestPortfolioTrackerRegime(unittest.TestCase):
             "ASELS.IS": {"return": 0.005, "risk": 0.05, "high_confidence": False},
             "_market_regime": {"regime": "sideways", "confidence": 0.7},
         }
-        with patch("portfolio_performance_tracker.yf.download") as mock_yf:
-            dates = pd.date_range("2024-01-01", periods=60, freq="B")
-            tickers = ["AKBNK.IS", "GARAN.IS", "THYAO.IS", "BIMAS.IS", "EREGL.IS"]
-            prices = pd.DataFrame({t: np.linspace(100, 110, len(dates)) for t in tickers}, index=dates)
-            mock_yf.return_value = prices
+        # Deterministik sentetik fiyatlar (dogrusal fiyatlar tekil kovaryans uretiyordu)
+        with patch("portfolio_performance_tracker.yf.download",
+                   side_effect=testing_db.fake_yf_download()) as mock_yf:
             out = calculate_portfolio_forecast(
                 pd.Timestamp("2024-06-01"),
                 horizon_days=5,
                 forecasts_dict=forecasts,
                 market_regime={"regime": "sideways", "confidence": 0.7},
             )
-        if out is not None:
-            self.assertIn("predicted_return", out)
-            self.assertIn("weights", out)
+        mock_yf.assert_called()
+        requested = mock_yf.call_args[0][0]
+        self.assertNotIn("_market_regime", requested)
+        self.assertIsNotNone(out)
+        self.assertIn("predicted_return", out)
+        self.assertIn("weights", out)
+        weights = out["weights"]
+        self.assertTrue(weights)
+        self.assertFalse(any(k.startswith("_") for k in weights))
+        self.assertTrue(set(weights) <= {k for k in forecasts if not k.startswith("_")})
+        self.assertAlmostEqual(sum(weights.values()), 1.0, places=4)
 
 
 if __name__ == "__main__":

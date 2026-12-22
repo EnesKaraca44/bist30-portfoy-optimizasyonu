@@ -3,6 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
+    {% include '_csrf.html' %}
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Giriş Yap - Portföy Robotu</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -198,14 +199,22 @@
         <div class="msg msg-error">{{ error }}</div>
         {% endif %}
 
+        {% with messages = get_flashed_messages() %}
+        {% if messages and not error %}
+        <div class="msg msg-error">{{ messages[-1] }}</div>
+        {% endif %}
+        {% endwith %}
+
         {% if success %}
         <div class="msg msg-success">{{ success }}</div>
         {% endif %}
 
         <form method="POST" action="/login">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="next" value="{{ next or request.args.get('next', '') }}">
             <div class="form-group">
                 <label for="email">E-posta Adresi</label>
-                <input type="email" id="email" name="email" required placeholder="isim@sirket.com" autocomplete="email">
+                <input type="email" id="email" name="email" required placeholder="isim@sirket.com" autocomplete="email" value="{{ email or '' }}">
             </div>
 
             <div class="form-group">

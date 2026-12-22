@@ -12,6 +12,8 @@ import os
 # Add the project path to sys.path
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
+import testing_db  # noqa: F401  (proje importlarindan once: gercek DB'yi korur, agi kapatir)
+
 from feature_engineering import prepare_rolling_exogenous_for_arima
 from portfolio.optimizer import run_monte_carlo_simulation, optimize_portfolio_analytical
 from weekly_forecast import get_arima_forecast

@@ -1,0 +1,50 @@
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <script>
+        // CSRF: aynı kökene giden GET dışı fetch / XHR isteklerine X-CSRFToken başlığını otomatik ekler.
+        (function () {
+            if (window.__csrfPatched) return;
+            window.__csrfPatched = true;
+            var SAFE = /^(GET|HEAD|OPTIONS|TRACE)$/i;
+            function getToken() {
+                var m = document.querySelector('meta[name="csrf-token"]');
+                return m ? m.getAttribute('content') : '';
+            }
+            function sameOrigin(url) {
+                try { return new URL(url, window.location.href).origin === window.location.origin; }
+                catch (e) { return false; }
+            }
+            window.getCsrfToken = getToken;
+
+            if (window.fetch) {
+                var origFetch = window.fetch;
+                window.fetch = function (input, init) {
+                    init = init || {};
+                    var isRequest = (typeof Request !== 'undefined') && (input instanceof Request);
+                    var method = (init.method || (isRequest ? input.method : 'GET') || 'GET').toUpperCase();
+                    var url = isRequest ? input.url : String(input);
+                    if (!SAFE.test(method) && sameOrigin(url)) {
+                        var headers = new Headers(init.headers || (isRequest ? input.headers : undefined));
+                        if (!headers.has('X-CSRFToken')) headers.set('X-CSRFToken', getToken());
+                        init = Object.assign({}, init, { headers: headers });
+                        if (!init.credentials) init.credentials = 'same-origin';
+                    }
+                    return origFetch.call(this, input, init);
+                };
+            }
+
+            if (window.XMLHttpRequest) {
+                var origOpen = XMLHttpRequest.prototype.open;
+                var origSend = XMLHttpRequest.prototype.send;
+                XMLHttpRequest.prototype.open = function (method, url) {
+                    this.__csrfNeeded = !SAFE.test(method || 'GET') && sameOrigin(url);
+                    return origOpen.apply(this, arguments);
+                };
+                XMLHttpRequest.prototype.send = function () {
+                    if (this.__csrfNeeded) {
+                        try { this.setRequestHeader('X-CSRFToken', getToken()); } catch (e) { /* yok say */ }
+                    }
+                    return origSend.apply(this, arguments);
+                };
+            }
+        })();
+    </script>

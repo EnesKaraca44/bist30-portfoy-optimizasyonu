@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
 import os
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 _DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 
@@ -716,8 +719,9 @@ def predict_ipo_performance(
             sector=sector,
             ipo_id=ipo_id,
         )
-    except Exception as e:
-        return {"error": str(e)}
+    except Exception:
+        logger.exception("Halka arz tahmini basarisiz")
+        return {"error": "Halka arz tahmini hesaplanamadı. Lütfen girdileri kontrol edip tekrar deneyin."}
 
 
 def get_ipo_history(sector: str | None = None, limit: int = 40) -> list[dict]:

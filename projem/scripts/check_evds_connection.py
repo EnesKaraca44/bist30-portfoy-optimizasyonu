@@ -25,7 +25,7 @@ def main():
     print("  1) https://evds2.tcmb.gov.tr/ → Profil → API Key")
     print("  2) Key'i basindan sonuna kadar kopyalayin (bosluk olmasin)")
     print("  3) projem/.env → EVDS_API_KEY=... satirini guncelleyin")
-    print("  4) Tekrar: python scripts/test_evds_connection.py")
+    print("  4) Tekrar: python scripts/check_evds_connection.py")
     return 1
 
 

@@ -3,6 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
+    {% include '_csrf.html' %}
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Kayıt Ol - Portföy Robotu</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -195,21 +196,22 @@
         {% endif %}
 
         <form method="POST" action="/register">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="form-group">
                 <label for="email">E-posta Adresi</label>
-                <input type="email" id="email" name="email" required placeholder="isim@sirket.com" autocomplete="email">
+                <input type="email" id="email" name="email" required placeholder="isim@sirket.com" autocomplete="email" maxlength="254" value="{{ email or '' }}">
             </div>
 
             <div class="form-group">
                 <label for="password">Şifre</label>
-                <input type="password" id="password" name="password" required placeholder="••••••••" minlength="6"
-                    autocomplete="new-password">
-                <p class="password-hint">En az 6 karakterden oluşmalıdır.</p>
+                <input type="password" id="password" name="password" required placeholder="••••••••" minlength="8"
+                    maxlength="128" autocomplete="new-password">
+                <p class="password-hint">En az 8 karakterden oluşmalıdır.</p>
             </div>
 
             <div class="form-group">
                 <label for="password_confirm">Şifre Tekrar</label>
-                <input type="password" id="password_confirm" name="password_confirm" required placeholder="••••••••"
+                <input type="password" id="password_confirm" name="password_confirm" required placeholder="••••••••" minlength="8" maxlength="128"
                     autocomplete="new-password">
             </div>
 

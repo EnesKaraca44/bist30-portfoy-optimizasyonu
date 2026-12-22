@@ -28,3 +28,13 @@ lstm_models/
 # OS
 .DS_Store
 Thumbs.db
+
+# Veritabani yan dosyalari / yedekler
+*.db-wal
+*.db-shm
+*.db.bak
+*.db.bak-wal
+*.db.bak-shm
+
+# Flask gizli anahtar dosyasi
+.secret_key

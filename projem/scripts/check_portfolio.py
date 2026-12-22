@@ -1,11 +1,17 @@
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # "python scripts/x.py" ile de calissin
 import scripts._bootstrap  # noqa: F401
 
 import sqlite3
+
+from config import DB_PATH
 import json
 import pandas as pd
 
 try:
-    conn = sqlite3.connect('mpt_veritabani.db')
+    conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
     
     # Check if table exists

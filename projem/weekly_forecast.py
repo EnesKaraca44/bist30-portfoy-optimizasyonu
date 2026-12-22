@@ -56,6 +56,9 @@ from forecast_bias_correction import apply_bias_correction
 from forecasting.risk_metrics import calculate_dynamic_stop_loss
 
 DOWNLOAD_BATCH_SIZE = 8
+# Gerceklesen getiri doldurma penceresi (gun) — 30 gun, is birkac hafta
+# calismadiginda eski tahminlerin kalici olarak NULL kalmasina yol aciyordu.
+BACKFILL_LOOKBACK_DAYS = 180
 
 
 def _download_bist_prices(start_date, end_date):
@@ -375,7 +378,9 @@ def run_weekly_forecast_job(use_lstm=False, force_refresh=False):
         from portfolio_performance_tracker import backfill_portfolio_performance
         from performance_tracker import backfill_actuals_for_ticker
         
-        updated_port = backfill_portfolio_performance(lookback_days=30)
+        # Is birkac hafta calismazsa eski tahminler pencereden duser ve hic doldurulmaz;
+        # bu yuzden genis bir geriye bakis penceresi kullan.
+        updated_port = backfill_portfolio_performance(lookback_days=BACKFILL_LOOKBACK_DAYS)
         if updated_port > 0:
             print(f"[+] {updated_port} haftalik portfoy tahmini gerceklesen degerlerle guncellendi.")
 
@@ -387,7 +392,7 @@ def run_weekly_forecast_job(use_lstm=False, force_refresh=False):
 
         updated_stocks = 0
         for t in pending_tickers:
-            updated_stocks += backfill_actuals_for_ticker(t, horizon_days=5, lookback_days=30)
+            updated_stocks += backfill_actuals_for_ticker(t, horizon_days=5, lookback_days=BACKFILL_LOOKBACK_DAYS)
         if updated_stocks > 0:
             print(f"[+] {updated_stocks} bireysel hisse tahmini gerceklesen degerlerle guncellendi.")
     except Exception as e:
@@ -450,14 +455,22 @@ def run_weekly_forecast_job(use_lstm=False, force_refresh=False):
             from model_selector import generate_model_performance_report
             report = generate_model_performance_report(lookback_forecasts=20)
             if report is not None and not report.empty:
-                weak = report[report["arima_direction_acc"].fillna(0) < 0.45]
+                # Gerceklesen getirisi olmayan (NaN) hisseler "dusuk dogruluk" sayilmaz
+                acc = report["arima_direction_acc"]
+                no_data = report[acc.isna()]
+                weak = report[acc.notna() & (acc < 0.45)]
                 if len(weak) > 0:
                     print(f"\n[!] Dusuk yon dogrulugu ({len(weak)} hisse):")
                     for _, row in weak.head(5).iterrows():
                         print(f"    {row['ticker']}: en iyi={row['best_model']}, "
-                              f"arima_acc={row['arima_direction_acc']:.0%}")
-        except Exception:
-            pass
+                              f"arima_acc={row['arima_direction_acc']:.0%} "
+                              f"(n={int(row['arima_count'])})")
+                if len(no_data) > 0:
+                    print(f"[*] Yon dogrulugu: {len(no_data)} hisse icin veri yok "
+                          f"(gerceklesmis tahmin yetersiz): {', '.join(no_data['ticker'].head(5))}"
+                          f"{' ...' if len(no_data) > 5 else ''}")
+        except Exception as e:
+            print(f"[!] Model performans raporu olusturulamadi: {e}")
 
         try:
             from portfolio_vs_ai_scorer import run_leaderboard_scoring

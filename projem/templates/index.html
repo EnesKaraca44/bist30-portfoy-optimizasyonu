@@ -3,6 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
+    {% include '_csrf.html' %}
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Portföy Optimizasyon Aracı</title>
     <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
@@ -4173,7 +4174,12 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(body),
                 });
-                const data = await res.json();
+                const data = await res.json().catch(() => ({}));
+                if (res.status === 401) {
+                    alert('🔒 ' + (data.error || 'Bu işlem için giriş yapmalısınız.'));
+                    window.location.href = '/login';
+                    return;
+                }
                 if (data.success) {
                     renderIpoResult(data);
                 } else {
@@ -4647,6 +4653,14 @@
             showLoader(false);
             const errorMsg = document.getElementById('errorMessage');
             errorMsg.innerText = '❌ Hata: ' + error.message;
+            if (/giriş yapmalısınız/i.test(error.message || '')) {
+                const link = document.createElement('a');
+                link.href = '/login';
+                link.textContent = ' Giriş yap';
+                link.style.color = 'inherit';
+                link.style.fontWeight = '700';
+                errorMsg.appendChild(link);
+            }
             errorMsg.style.display = 'block';
             console.error(error);
         }
@@ -5563,6 +5577,8 @@
                 if (data.success) {
                     alert('✅ Portföy silindi');
                     loadSavedPortfolios();
+                } else {
+                    alert('❌ ' + (data.error || 'Portföy silinemedi'));
                 }
             } catch (error) {
                 alert('❌ Bir hata oluştu: ' + error.message);

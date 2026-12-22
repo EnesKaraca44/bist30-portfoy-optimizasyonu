@@ -11,7 +11,8 @@ def main():
         print("[-] Yeterli tahmin gecmisi yok.")
         return
     print(df.to_string(index=False))
-    weak = df[df["arima_direction_acc"].fillna(0) < 0.45]
+    acc = df["arima_direction_acc"]
+    weak = df[acc.notna() & (acc < 0.45)]  # veri yok (NaN) dusuk dogruluk sayilmaz
     if len(weak):
         print(f"\n[!] Dusuk yon dogrulugu: {', '.join(weak['ticker'].tolist())}")
 

@@ -7,6 +7,12 @@ from unittest.mock import patch
 
 import pandas as pd
 
+import os as _os
+import sys as _sys
+
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import testing_db  # noqa: F401  (proje importlarindan once: gercek DB'yi korur, agi kapatir)
+
 from portfolio_vs_ai_scorer import (
     compute_weighted_return,
     get_ai_benchmark_return,

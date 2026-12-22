@@ -9,6 +9,8 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import testing_db  # noqa: F401  (proje importlarindan once: gercek DB'yi korur, agi kapatir)
+
 
 def _seed_forecasts(db_path: str, ticker: str, n: int = 10, optimistic: float = 0.01):
     conn = sqlite3.connect(db_path)

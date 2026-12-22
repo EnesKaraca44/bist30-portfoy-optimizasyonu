@@ -3,6 +3,12 @@ import sqlite3
 import tempfile
 import unittest
 
+import os as _os
+import sys as _sys
+
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import testing_db  # noqa: F401  (proje importlarindan once: gercek DB'yi korur, agi kapatir)
+
 from macro_backtest import (
     analyze_direction_accuracy,
     build_macro_backtest_report,

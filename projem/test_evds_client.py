@@ -5,6 +5,12 @@ from unittest.mock import patch
 
 import pandas as pd
 
+import os as _os
+import sys as _sys
+
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import testing_db  # noqa: F401  (proje importlarindan once: gercek DB'yi korur, agi kapatir)
+
 from evds_client import compute_policy_rate_features, fetch_evds_series, get_policy_rate_series
 
 
@@ -50,13 +56,21 @@ class TestMacroPolicyIntegration(unittest.TestCase):
     def test_policy_features_attached_to_macro_frame(self):
         import macro_features as mf
 
+        import numpy as np
+
         mf.clear_macro_cache()
-        prices = mf.download_macro_data(
-            pd.Timestamp("2025-01-01"),
-            pd.Timestamp("2026-07-01"),
+        # Cevrimdisi: yfinance yerine sentetik makro fiyat paneli (usdtry, xu100, brent)
+        rng = np.random.default_rng(3)
+        pidx = pd.bdate_range("2025-01-01", "2026-07-01")
+        n = len(pidx)
+        prices = pd.DataFrame(
+            {
+                "usdtry": 35 * np.cumprod(1 + rng.normal(0.0005, 0.005, n)),
+                "xu100": 10000 * np.cumprod(1 + rng.normal(0.001, 0.015, n)),
+                "brent": 75 * np.cumprod(1 + rng.normal(0.0, 0.02, n)),
+            },
+            index=pidx,
         )
-        if prices is None:
-            self.skipTest("yfinance makro verisi yok")
 
         feats = mf.compute_macro_feature_frame(prices)
         idx = pd.bdate_range("2025-06-01", "2026-06-30", freq="B")

@@ -177,7 +177,7 @@ def run_quick_backtest():
     try:
         monthly_dates = full_returns.loc[start_date:].resample('ME').last().index
     except:
-        monthly_dates = full_returns.loc[start_date:].resample('M').last().index
+        monthly_dates = full_returns.loc[start_date:].resample('ME').last().index
     
     portfolio_value = 100.0
     benchmark_value = 100.0

@@ -1,12 +1,13 @@
 """Flask route kayıtları."""
 import json
-import traceback
+import logging
+from functools import wraps
 
 import numpy as np
 import pandas as pd
 import sqlite3
 import yfinance as yf
-from flask import request, jsonify, render_template, redirect, url_for, flash
+from flask import request, jsonify, render_template, redirect, url_for, flash, abort
 from flask_login import login_user, logout_user, login_required, current_user
 
 from auth import User
@@ -19,7 +20,51 @@ from portfolio.optimizer import (
 from services.helpers import sanitize_months, normalize_horizon_months
 from services.charts import simulate_future_wealth, calculate_mpt, generate_backtest_chart
 
+from security import (
+    login_limiter,
+    login_ip_limiter,
+    register_limiter,
+    client_ip,
+    login_key,
+    format_wait,
+    is_valid_email,
+    validate_password,
+    wants_json_response,
+)
+
 DB_NAME = DB_PATH
+
+logger = logging.getLogger(__name__)
+
+GENERIC_SERVER_ERROR = 'Sunucu hatası oluştu. Lütfen daha sonra tekrar deneyin.'
+FORBIDDEN_ADMIN_MESSAGE = 'Bu işlem için yönetici yetkisi gerekiyor.'
+
+
+def admin_required(view):
+    """Giriş + admin yetkisi gerektirir. API isteklerinde JSON 401/403 döner."""
+    @wraps(view)
+    @login_required
+    def wrapper(*args, **kwargs):
+        if not getattr(current_user, 'is_admin', False):
+            if wants_json_response():
+                return jsonify({
+                    'error': FORBIDDEN_ADMIN_MESSAGE,
+                    'message': FORBIDDEN_ADMIN_MESSAGE,
+                    'code': 'FORBIDDEN',
+                }), 403
+            abort(403)
+        return view(*args, **kwargs)
+    return wrapper
+
+
+def _safe_next_url(target):
+    """Yalnızca site içi göreli yollara yönlendirmeye izin ver (open redirect koruması)."""
+    if not target or not isinstance(target, str):
+        return None
+    target = target.strip()
+    if not target.startswith('/') or target.startswith('//') or '\\' in target:
+        return None
+    return target
 
 
 def register_routes(app):
@@ -77,8 +122,9 @@ def register_routes(app):
                 'bist30_avg_change_pct': round(avg_change, 2),
                 'tickers': full_tickers
             })
-        except Exception as e:
-            return jsonify({'success': False, 'message': f'Canlı veri hatası: {e}'}), 500
+        except Exception:
+            logger.exception("Canlı BIST30 verisi alınamadı")
+            return jsonify({'success': False, 'message': 'Canlı veri alınamadı. Lütfen daha sonra tekrar deneyin.'}), 503
 
 
     # --- AUTH ROUTES ---
@@ -90,15 +136,32 @@ def register_routes(app):
     
         if request.method == 'POST':
             email = (request.form.get('email') or '').strip()
-            password = request.form.get('password')
-        
-            user = User.get_by_email(email)
-            if user and user.check_password(password):
+            password = request.form.get('password') or ''
+            next_url = _safe_next_url(request.form.get('next'))
+
+            # Brute-force koruması: IP+e-posta ve IP bazında başarısız deneme sınırı
+            key = login_key(email)
+            ip = client_ip()
+            wait = max(login_limiter.retry_after(key), login_ip_limiter.retry_after(ip))
+            if wait:
+                logger.warning("Login hız sınırı aşıldı (ip=%s)", ip)
+                return render_template(
+                    'login.html',
+                    error=f'Çok fazla başarısız giriş denemesi. Lütfen {format_wait(wait)} sonra tekrar deneyin.',
+                    email=email, next=next_url,
+                ), 429
+
+            user = User.get_by_email(email) if email else None
+            if user and password and user.check_password(password):
+                login_limiter.reset(key)
                 login_user(user)
-                return redirect(url_for('home'))
-            else:
-                return render_template('login.html', error='E-posta veya şifre hatalı.')
-    
+                return redirect(next_url or url_for('home'))
+
+            login_limiter.hit(key)
+            login_ip_limiter.hit(ip)
+            return render_template('login.html', error='E-posta veya şifre hatalı.',
+                                   email=email, next=next_url)
+
         return render_template('login.html')
 
 
@@ -109,21 +172,37 @@ def register_routes(app):
     
         if request.method == 'POST':
             email = (request.form.get('email') or '').strip().lower()
-            password = request.form.get('password')
-            password_confirm = request.form.get('password_confirm')
-        
-            if len(password) < 6:
-                return render_template('register.html', error='Şifre en az 6 karakter olmalıdır.')
-        
+            password = request.form.get('password') or ''
+            password_confirm = request.form.get('password_confirm') or ''
+
+            if not is_valid_email(email):
+                return render_template('register.html', error='Lütfen geçerli bir e-posta adresi girin.', email=email)
+
+            password_error = validate_password(password)
+            if password_error:
+                return render_template('register.html', error=password_error, email=email)
+
             if password != password_confirm:
-                return render_template('register.html', error='Şifreler eşleşmiyor.')
-        
+                return render_template('register.html', error='Şifreler eşleşmiyor.', email=email)
+
+            # Kayıt hız sınırı (IP başına)
+            ip = client_ip()
+            wait = register_limiter.retry_after(ip)
+            if wait:
+                logger.warning("Kayıt hız sınırı aşıldı (ip=%s)", ip)
+                return render_template(
+                    'register.html',
+                    error=f'Çok fazla kayıt denemesi yapıldı. Lütfen {format_wait(wait)} sonra tekrar deneyin.',
+                    email=email,
+                ), 429
+            register_limiter.hit(ip)
+
             user = User.create(email, password)
             if user:
                 login_user(user)
                 return redirect(url_for('home'))
             else:
-                return render_template('register.html', error='Bu e-posta adresi zaten kayıtlı.')
+                return render_template('register.html', error='Bu e-posta adresi zaten kayıtlı.', email=email)
     
         return render_template('register.html')
 
@@ -295,6 +374,7 @@ def register_routes(app):
 
 
     @app.route('/optimize', methods=['POST'])
+    @login_required
     def optimize_portfolio():
         try:
             data = request.json
@@ -305,7 +385,12 @@ def register_routes(app):
             max_sharpe, min_risk, graph_json = calculate_mpt(tickers)
         
             if max_sharpe is None:
-                return jsonify({'error': min_risk}), 500
+                # calculate_mpt hata durumunda (None, None, mesaj) döndürür
+                raw_msg = graph_json if isinstance(graph_json, str) else ''
+                logger.warning("MPT hesaplanamadı: %s", raw_msg)
+                if raw_msg.startswith('Hata:'):
+                    return jsonify({'error': raw_msg}), 500
+                return jsonify({'error': 'Seçilen hisseler için veri alınamadı. Lütfen hisse kodlarını kontrol edin.'}), 500
 
             return jsonify({
                 'max_sharpe_portfolio': max_sharpe,
@@ -313,8 +398,9 @@ def register_routes(app):
                 'graph_json': graph_json
             })
         
-        except Exception as e:
-            return jsonify({'error': f'Sunucu hatası: {e}'}), 500
+        except Exception:
+            logger.exception("MPT optimizasyonu başarısız")
+            return jsonify({'error': GENERIC_SERVER_ERROR}), 500
 
     @app.route('/optimize_bist30_ml', methods=['GET'])
     @login_required
@@ -359,9 +445,9 @@ def register_routes(app):
                 'simulation_stats': sim_stats
             })
         
-        except Exception as e:
-            traceback.print_exc()
-            return jsonify({'error': f'Sunucu hatası: {e}'}), 500
+        except Exception:
+            logger.exception("ML optimizasyonu başarısız (%s)", request.path)
+            return jsonify({'error': GENERIC_SERVER_ERROR}), 500
 
     @app.route('/optimize_bist30_ml_with_horizon', methods=['GET'])
     @login_required
@@ -506,9 +592,9 @@ def register_routes(app):
                 'regime_info': regime_info,
             })
         
-        except Exception as e:
-            traceback.print_exc()
-            return jsonify({'error': f'Sunucu hatası: {e}'}), 500
+        except Exception:
+            logger.exception("ML optimizasyonu başarısız (%s)", request.path)
+            return jsonify({'error': GENERIC_SERVER_ERROR}), 500
     
 
     @app.route('/get_single_stock_forecast', methods=['GET'])
@@ -643,9 +729,9 @@ def register_routes(app):
             else:
                 return jsonify({'error': f'{ticker} için ML verisi bulunamadı. Lütfen önce batch_job.py çalıştırın.'}), 404
             
-        except Exception as e:
-            traceback.print_exc()
-            return jsonify({'error': f'Veritabanı hatası: {e}'}), 500
+        except Exception:
+            logger.exception("Tek hisse tahmini alınamadı")
+            return jsonify({'error': 'Tahmin verisi alınamadı. Lütfen daha sonra tekrar deneyin.'}), 500
 
     # --- MODEL PERFORMANS ENDPOINT'LERİ ---
 
@@ -695,11 +781,12 @@ def register_routes(app):
                     'total_tickers': len(all_metrics)
                 })
             
-        except Exception as e:
-            traceback.print_exc()
-            return jsonify({'error': f'Performans metrikleri alınamadı: {e}'}), 500
+        except Exception:
+            logger.exception("Performans metrikleri alınamadı")
+            return jsonify({'error': 'Performans metrikleri alınamadı. Lütfen daha sonra tekrar deneyin.'}), 500
 
     @app.route('/update_performance', methods=['POST'])
+    @admin_required
     def update_performance():
         """
         Model Performansı - "Güncelle" butonu.
@@ -750,9 +837,9 @@ def register_routes(app):
                     'message': f'Toplam {total_updated} tahmin güncellendi ({len(results)} hisse).'
                 })
             
-        except Exception as e:
-            traceback.print_exc()
-            return jsonify({'error': f'Performans güncellenemedi: {e}'}), 500
+        except Exception:
+            logger.exception("Performans güncellenemedi")
+            return jsonify({'error': 'Performans güncellenemedi. Lütfen daha sonra tekrar deneyin.'}), 500
 
     @app.route('/check_horizon', methods=['GET'])
     def check_horizon():
@@ -777,8 +864,9 @@ def register_routes(app):
             status = check_horizon_status(ticker, forecast_date, horizon_days)
             return jsonify(status)
         
-        except Exception as e:
-            return jsonify({'error': f'Horizon kontrolü yapılamadı: {e}'}), 500
+        except Exception:
+            logger.exception("Horizon kontrolü yapılamadı")
+            return jsonify({'error': 'Horizon kontrolü yapılamadı. Lütfen daha sonra tekrar deneyin.'}), 500
 
 
     # --- KARŞILAŞTIRMA: MPT vs AI/ML ---
@@ -789,6 +877,7 @@ def register_routes(app):
 
 
     @app.route('/api/compare_methods', methods=['POST'])
+    @login_required
     def compare_methods():
         """
         Klasik MPT ile AI/ML sistemini karşılaştır
@@ -896,10 +985,9 @@ def register_routes(app):
                 'horizon_months': months
             })
         
-        except Exception as e:
-            print(f"[!] Karşılaştırma hatası: {e}")
-            traceback.print_exc()
-            return jsonify({'error': f'Karşılaştırma yapılamadı: {str(e)}'}), 500
+        except Exception:
+            logger.exception("Karşılaştırma yapılamadı")
+            return jsonify({'error': 'Karşılaştırma yapılamadı. Lütfen daha sonra tekrar deneyin.'}), 500
 
 
     # --- TAHMİN PERFORMANS ÖZETİ ---
@@ -1189,9 +1277,9 @@ def register_routes(app):
                 'details': details
             })
         
-        except Exception as e:
-            traceback.print_exc()
-            return jsonify({'success': False, 'error': str(e)}), 500
+        except Exception:
+            logger.exception("Tahmin özeti alınamadı")
+            return jsonify({'success': False, 'error': GENERIC_SERVER_ERROR}), 500
 
     @app.route('/api/portfolio_performance', methods=['GET'])
     def get_portfolio_performance():
@@ -1370,9 +1458,9 @@ def register_routes(app):
                 'details': details
             })
         
-        except Exception as e:
-            traceback.print_exc()
-            return jsonify({'success': False, 'error': str(e)}), 500
+        except Exception:
+            logger.exception("Portföy performansı alınamadı")
+            return jsonify({'success': False, 'error': GENERIC_SERVER_ERROR}), 500
 
     from crash_predictor import get_crash_probability
     from ipo_predictor import (
@@ -1413,11 +1501,12 @@ def register_routes(app):
         try:
             from macro_features import get_macro_dashboard
             return jsonify(get_macro_dashboard())
-        except Exception as e:
+        except Exception:
+            logger.exception("Makro verisi alınamadı")
             return jsonify({
                 'enabled': False,
                 'available': False,
-                'message': f'Makro verisi alınamadı: {e}',
+                'message': 'Makro verisi alınamadı.',
             }), 503
 
     @app.route('/api/upcoming_ipos', methods=['GET'])
@@ -1444,6 +1533,7 @@ def register_routes(app):
         })
 
     @app.route('/api/predict_ipo', methods=['POST'])
+    @login_required
     def api_predict_ipo():
         """Halka arz tavan süresi tahmini."""
         data = request.json

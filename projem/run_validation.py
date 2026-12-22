@@ -1,11 +1,20 @@
 #!/usr/bin/env python
-"""11 madde sonrası tam doğrulama — unittest + smoke + entegrasyon."""
+"""11 madde sonrası tam doğrulama — unittest + smoke + entegrasyon.
+
+Gerçek veritabanına (../mpt_veritabani.db) DOKUNMAZ: testing_db geçici bir kopya
+(ya da boş şemalı bir DB) hazırlar, MPT_DB_PATH'i ona ayarlar; alt süreçteki
+unittest koşusu da aynı ortam değişkenini devralır. Ağ varsayılan olarak kapalıdır
+(RUN_NETWORK_TESTS=1 ile açılır).
+"""
+import glob
 import importlib
 import os
 import sys
-import unittest
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+import testing_db  # noqa: E402,F401  (tum proje importlarindan ONCE)
 
 FAILURES = []
 
@@ -56,6 +65,7 @@ def smoke_config():
     assert "TRALT.IS" in BIST30_TICKERS
     assert "KOZAL.IS" not in BIST30_TICKERS
     assert os.path.exists(DB_PATH), f"DB yok: {DB_PATH}"
+    assert not testing_db.is_protected_path(DB_PATH), f"Gercek DB kullaniliyor: {DB_PATH}"
     assert os.path.isdir(LSTM_MODELS_DIR), f"LSTM klasörü yok: {LSTM_MODELS_DIR}"
 
 
@@ -87,7 +97,8 @@ def smoke_portfolio():
 
 
 def smoke_flask():
-    from app import app, DB_NAME
+    app = testing_db.import_app()
+    from app import DB_NAME
     from config import DB_PATH
 
     assert DB_NAME == DB_PATH
@@ -98,14 +109,18 @@ def smoke_flask():
 
 def run_unittests():
     import subprocess
+    # Yalnizca projem/ kokundeki test modulleri (scripts/ altindaki manuel scriptler haric)
+    modules = sorted(
+        os.path.splitext(os.path.basename(p))[0] for p in glob.glob(os.path.join(HERE, "test_*.py"))
+    )
     result = subprocess.run(
-        [sys.executable, "-m", "unittest",
-         "test_improvements", "test_integration", "test_accuracy_improvements",
-         "test_up_probability", "test_forecast_bias", "test_portfolio_var",
-         "test_ipo_data", "test_ipo_predictor", "test_ipo_api", "test_ipo_backtest", "-v"],
-        cwd=os.path.dirname(os.path.abspath(__file__)),
+        [sys.executable, "-m", "unittest", *modules, "-v"],
+        cwd=HERE,
+        env={**os.environ, "PYTHONIOENCODING": "utf-8"},  # MPT_DB_PATH / MPT_LEGACY_DB_PATH alt surece gecer
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
     )
     print(result.stdout[-2000:] if len(result.stdout) > 2000 else result.stdout)
     if result.stderr:
@@ -116,6 +131,7 @@ def run_unittests():
 
 def main():
     print("=== Faz 6: Final Doğrulama ===\n")
+    print(f"Test DB: {testing_db.TEST_DB_PATH} ({testing_db.TEST_DB_MODE})\n")
     print("1. Import smoke")
     check("modül importları", smoke_imports)
     print("\n2. Config")

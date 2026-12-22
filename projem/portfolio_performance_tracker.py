@@ -114,6 +114,7 @@ def calculate_portfolio_forecast(forecast_date, horizon_days=5, forecasts_dict=N
         # Portföy optimizasyonu (basit Monte Carlo)
         valid_tickers = list(returns_dict.keys())
         if len(valid_tickers) < 5:
+            print(f"[-] Portfoy tahmini: yetersiz hisse tahmini ({len(valid_tickers)} < 5)")
             return None
 
         # --- POZİTİF GETİRİ + REJİM/GÜVEN FİLTRESİ ---
@@ -144,10 +145,21 @@ def calculate_portfolio_forecast(forecast_date, horizon_days=5, forecasts_dict=N
         end_date = forecast_date
         start_date = end_date - timedelta(days=252)  # 1 yıl
         
-        prices = yf.download(valid_tickers, start=start_date.strftime('%Y-%m-%d'), 
-                           end=end_date.strftime('%Y-%m-%d'), progress=False)['Close']
-        
+        raw = yf.download(valid_tickers, start=start_date.strftime('%Y-%m-%d'),
+                          end=end_date.strftime('%Y-%m-%d'), progress=False)
+        # Indirme basarisizsa yfinance 'Close' kolonu olmayan bos bir tablo dondurebilir;
+        # dogrudan ['Close'] KeyError atip tum portfoy tahminini None yapiyordu.
+        if raw is None or raw.empty:
+            prices = pd.DataFrame()
+        elif isinstance(raw.columns, pd.MultiIndex) and 'Close' in raw.columns.get_level_values(0):
+            prices = raw['Close']
+        elif 'Close' in raw.columns:
+            prices = raw[['Close']].rename(columns={'Close': valid_tickers[0]})
+        else:
+            prices = raw  # Zaten kapanis fiyatlari (kolon = ticker)
+
         if prices.empty:
+            print("[-] Portfoy tahmini: kovaryans icin tarihsel fiyat verisi indirilemedi")
             return None
         
         # MultiIndex kontrolü
@@ -161,8 +173,7 @@ def calculate_portfolio_forecast(forecast_date, horizon_days=5, forecasts_dict=N
         # Geçerli tickerları güncelle
         valid_tickers = [t for t in valid_tickers if t in prices.columns]
         if len(valid_tickers) < 5:
-            if DEBUG:
-                print(f"[HATA] Yeterli veri yok, sadece {len(valid_tickers)} hisse")
+            print(f"[-] Portfoy tahmini: fiyat verisi olan hisse sayisi yetersiz ({len(valid_tickers)} < 5)")
             return None
         
         returns_series = returns_series[valid_tickers]

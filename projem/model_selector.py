@@ -10,7 +10,40 @@ from datetime import datetime, timedelta
 import warnings
 warnings.filterwarnings('ignore')
 
-from config import DB_PATH as DB_NAME
+from config import DB_PATH as DB_NAME, BIST30_TICKERS
+
+# Metrik hesaplamak için gereken minimum gerçekleşmiş tahmin sayısı
+MIN_FORECASTS_FOR_METRICS = 5
+
+
+def _forecast_metrics(df):
+    """
+    Gerçekleşmiş tahminlerden MAE/RMSE/yön doğruluğu hesapla.
+    Gerçekleşen getirisi olmayan satırlar hariç tutulur; yeterli veri yoksa
+    metrikler NaN döner (0 değil) — "veri yok" ile "yanlış tahmin" karışmasın.
+    """
+    if df is not None and not df.empty:
+        df = df.dropna(subset=['tahmini_getiri', 'gerceklesen_getiri'])
+    count = 0 if df is None else len(df)
+    if count < MIN_FORECASTS_FOR_METRICS:
+        return {
+            'mae': np.nan,
+            'rmse': np.nan,
+            'direction_accuracy': np.nan,
+            'count': count,
+            'available': False
+        }
+    errors = np.abs(df['gerceklesen_getiri'] - df['tahmini_getiri'])
+    direction_acc = (
+        (df['tahmini_getiri'] > 0) == (df['gerceklesen_getiri'] > 0)
+    ).mean()
+    return {
+        'mae': float(errors.mean()),
+        'rmse': float(np.sqrt((errors ** 2).mean())),
+        'direction_accuracy': float(direction_acc),
+        'count': count,
+        'available': True
+    }
 
 
 def get_recent_forecasts(ticker, limit=20, model_type=None):
@@ -70,36 +103,26 @@ def calculate_model_performance(ticker, lookback_forecasts=20):
     # Her model tipi için metrik hesapla
     for model_type in ['ARIMA', 'LSTM', 'ARIMA+LSTM', 'ARIMA+BL', 'ARIMA+BL+LSTM']:
         df = get_recent_forecasts(ticker, limit=lookback_forecasts, model_type=model_type)
-        
-        if len(df) < 5:  # Minimum 5 tahmin gerekli
-            results[model_type] = {
-                'mae': np.inf,
-                'rmse': np.inf,
-                'direction_accuracy': 0.0,
-                'count': len(df),
-                'available': False
-            }
-            continue
-        
-        # Metrikler
-        errors = np.abs(df['gerceklesen_getiri'] - df['tahmini_getiri'])
-        mae = errors.mean()
-        rmse = np.sqrt((errors ** 2).mean())
-        
-        # Direction accuracy
-        correct_direction = (
-            (df['tahmini_getiri'] > 0) == (df['gerceklesen_getiri'] > 0)
-        ).sum()
-        direction_acc = correct_direction / len(df)
-        
-        results[model_type] = {
-            'mae': float(mae),
-            'rmse': float(rmse),
-            'direction_accuracy': float(direction_acc),
-            'count': len(df),
-            'available': True
-        }
-    
+        # Minimum 5 tahmin gerekli; yoksa metrikler NaN (veri yok)
+        results[model_type] = _forecast_metrics(df)
+
+    return results
+
+
+def calculate_model_family_performance(ticker, lookback_forecasts=20):
+    """
+    Model ailesi bazlı performans: model_tipi 'ARIMA' / 'LSTM' içeren tüm tahminler.
+    Kayıtlı tahminler 'ARIMA+BL', 'ARIMA+BL+LSTM' gibi birleşik tiplerle tutulduğu için
+    tam eşleşme ('ARIMA') neredeyse hiç kayıt bulmaz.
+    """
+    df = get_recent_forecasts(ticker, limit=lookback_forecasts)
+    results = {}
+    for family in ('ARIMA', 'LSTM'):
+        if df.empty:
+            fam_df = df
+        else:
+            fam_df = df[df['model_tipi'].str.contains(family, na=False)]
+        results[family] = _forecast_metrics(fam_df)
     return results
 
 
@@ -246,19 +269,15 @@ def generate_model_performance_report(tickers=None, lookback_forecasts=20):
         DataFrame: Performans raporu
     """
     if tickers is None:
-        # Veritabanından tüm ticker'ları al
-        conn = sqlite3.connect(DB_NAME, timeout=30.0)
-        c = conn.cursor()
-        c.execute("SELECT DISTINCT ticker FROM tahminler ORDER BY ticker")
-        tickers = [row[0] for row in c.fetchall()]
-        conn.close()
-    
+        # Sadece güncel BIST30 hisseleri (DB'de endeksten çıkmış eski hisseler de var)
+        tickers = list(BIST30_TICKERS)
+
     report_data = []
-    
+
     for ticker in tickers:
-        # Performans metrikleri
-        performance = calculate_model_performance(ticker, lookback_forecasts)
-        
+        # Performans metrikleri (model ailesi bazlı: ARIMA / LSTM içeren tahminler)
+        performance = calculate_model_family_performance(ticker, lookback_forecasts)
+
         # Ağırlıklar
         weights = calculate_model_weights(ticker, lookback_forecasts)
         

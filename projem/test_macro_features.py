@@ -13,6 +13,12 @@ from unittest.mock import patch
 import numpy as np
 import pandas as pd
 
+import os as _os
+import sys as _sys
+
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import testing_db  # noqa: F401  (proje importlarindan once: gercek DB'yi korur, agi kapatir)
+
 from macro_features import (
     MACRO_FEATURE_COLUMNS,
     apply_macro_regime_overlay,
@@ -206,8 +212,9 @@ class TestArimaExogIntegration(unittest.TestCase):
             self.assertNotIn(col, exog.columns)
 
 
+@testing_db.requires_network
 class TestDownloadNetwork(unittest.TestCase):
-    """Ağ gerektirir — bağlantı yoksa atlanır."""
+    """Ağ gerektirir — yalnızca RUN_NETWORK_TESTS=1 iken çalışır."""
 
     def test_download_real_macro_data(self):
         end = pd.Timestamp.now()

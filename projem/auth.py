@@ -4,6 +4,7 @@ Flask-Login ile entegre oturum yönetimi
 """
 import os
 import sqlite3
+from datetime import datetime
 from flask_login import UserMixin
 from flask_bcrypt import Bcrypt
 
@@ -86,54 +87,65 @@ class User(UserMixin):
         return bcrypt.check_password_hash(self.password_hash, password)
 
 
+LEGACY_USERS_MIGRATED_KEY = "legacy_users_migrated"
+
+
 def _migrate_users_from_legacy_db():
     """
-    Eski projem/mpt_veritabani.db kullanicilarini ana DB'ye tasir.
-    Refactoring oncesi web app bu dosyayi kullaniyordu.
+    Eski projem/mpt_veritabani.db kullanicilarini ana DB'ye tasir (TEK SEFERLIK).
+
+    - Ana DB'de zaten var olan kullanicilara ASLA dokunulmaz (sifre/premium/admin
+      ana DB'de verildiyse geri alinmaz); sadece ana DB'de olmayanlar eklenir.
+    - Basarili calisma app_meta tablosuna 'legacy_users_migrated' olarak kaydedilir,
+      sonraki acilislarda tekrar calismaz.
+    - Legacy DB yolu MPT_LEGACY_DB_PATH ile degistirilebilir; salt-okunur acilir.
     """
-    legacy_db = os.path.join(BASE_DIR, "mpt_veritabani.db")
-    if not os.path.isfile(legacy_db) or os.path.normpath(legacy_db) == os.path.normpath(DB_NAME):
+    from db.migrate_legacy import get_legacy_db_path, connect_readonly
+    from db.schema import get_meta, set_meta
+
+    legacy_db = get_legacy_db_path()
+    if not os.path.isfile(legacy_db) or os.path.normcase(os.path.abspath(legacy_db)) == os.path.normcase(os.path.abspath(DB_NAME)):
         return
 
     try:
-        src = sqlite3.connect(legacy_db)
-        sc = src.cursor()
-        sc.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='users'")
-        if not sc.fetchone():
-            src.close()
-            return
-        sc.execute(
-            "SELECT email, password_hash, is_premium, is_admin, demo_used, created_at FROM users"
-        )
-        rows = sc.fetchall()
-        src.close()
-        if not rows:
-            return
+        dst = sqlite3.connect(DB_NAME, timeout=30.0)
+        try:
+            if get_meta(dst, LEGACY_USERS_MIGRATED_KEY):
+                return
 
-        dst = sqlite3.connect(DB_NAME)
-        dc = dst.cursor()
-        migrated = 0
-        for row in rows:
-            email, pw_hash, premium, admin, demo, created = row
-            dc.execute("SELECT id FROM users WHERE lower(email)=lower(?)", (email,))
-            existing = dc.fetchone()
-            if existing:
-                dc.execute(
-                    """UPDATE users SET password_hash=?, is_premium=?, is_admin=?, demo_used=?
-                       WHERE lower(email)=lower(?)""",
-                    (pw_hash, premium, admin, demo, email),
-                )
-            else:
+            src = connect_readonly(legacy_db)
+            try:
+                sc = src.cursor()
+                sc.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='users'")
+                rows = []
+                if sc.fetchone():
+                    src_cols = {r[1] for r in sc.execute("PRAGMA table_info(users)")}
+                    wanted = ["email", "password_hash", "is_premium", "is_admin", "demo_used", "created_at"]
+                    select = ", ".join(c if c in src_cols else "NULL" for c in wanted)
+                    rows = sc.execute(f"SELECT {select} FROM users").fetchall()
+            finally:
+                src.close()
+
+            dc = dst.cursor()
+            inserted = 0
+            for email, pw_hash, premium, admin, demo, created in rows:
+                if not email or not pw_hash:
+                    continue
+                dc.execute("SELECT 1 FROM users WHERE lower(email)=lower(?)", (email,))
+                if dc.fetchone():
+                    continue  # Mevcut kullanici: ana DB'deki degerler korunur
                 dc.execute(
                     """INSERT INTO users (email, password_hash, is_premium, is_admin, demo_used, created_at)
-                       VALUES (?, ?, ?, ?, ?, ?)""",
-                    (email, pw_hash, premium, admin, demo, created),
+                       VALUES (?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))""",
+                    (email, pw_hash, premium or 0, admin or 0, demo or 0, created),
                 )
-            migrated += 1
-        dst.commit()
-        dst.close()
-        if migrated:
-            print(f"[+] {migrated} kullanici eski DB'den aktarildi ({legacy_db})")
+                inserted += 1
+            set_meta(dst, LEGACY_USERS_MIGRATED_KEY, f"{datetime.now().isoformat(timespec='seconds')} inserted={inserted}")
+            dst.commit()
+            if inserted:
+                print(f"[+] {inserted} eksik kullanici eski DB'den eklendi ({legacy_db})")
+        finally:
+            dst.close()
     except Exception as e:
         print(f"[!] Eski DB kullanici aktarimi atlandi: {e}")
 

@@ -1,10 +1,16 @@
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # "python scripts/x.py" ile de calissin
 import scripts._bootstrap  # noqa: F401
 
 import sqlite3
+
+from config import DB_PATH
 import pandas as pd
 from datetime import datetime
 
-conn = sqlite3.connect('mpt_veritabani.db')
+conn = sqlite3.connect(DB_PATH)
 c = conn.cursor()
 
 # Get the latest forecast date

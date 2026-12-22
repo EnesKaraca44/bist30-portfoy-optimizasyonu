@@ -2,6 +2,7 @@
 <html lang="tr">
 <head>
     <meta charset="UTF-8">
+    {% include '_csrf.html' %}
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MPT vs AI/ML Karşılaştırması - BIST 30</title>
     <style>
@@ -353,9 +354,16 @@
                 },
                 body: JSON.stringify({ months: parseInt(months) })
             })
-            .then(response => response.json())
+            .then(response => response.json().catch(() => ({})).then(data => {
+                if (response.status === 401) {
+                    data.authRequired = true;
+                }
+                return data;
+            }))
             .then(data => {
-                if (data.success) {
+                if (data.authRequired) {
+                    showLoginRequired(data.error || 'Bu işlem için giriş yapmalısınız.');
+                } else if (data.success) {
                     displayResults(data);
                 } else {
                     showError(data.error || 'Bilinmeyen bir hata oluştu');
@@ -421,6 +429,18 @@
             document.getElementById('results').style.display = 'block';
         }
         
+        function showLoginRequired(message) {
+            const errorDiv = document.getElementById('error');
+            errorDiv.textContent = '🔒 ' + message + ' ';
+            const link = document.createElement('a');
+            link.href = '/login?next=' + encodeURIComponent('/compare');
+            link.textContent = 'Giriş yap';
+            link.style.color = 'inherit';
+            link.style.fontWeight = '700';
+            errorDiv.appendChild(link);
+            errorDiv.style.display = 'block';
+        }
+
         function showError(message) {
             const errorDiv = document.getElementById('error');
             errorDiv.textContent = '❌ Hata: ' + message;

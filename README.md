@@ -270,7 +270,7 @@ plotly, matplotlib, seaborn
 |--------|------|
 | `promote_premium.py` | Kullanıcıyı premium yap |
 | `promote_admin.py` | Admin yetkisi ver |
-| `test_evds_connection.py` | EVDS API bağlantı testi |
+| `check_evds_connection.py` | EVDS API bağlantı testi |
 | `run_ipo_backtest.py` | IPO model backtest |
 | `run_macro_backtest_report.py` | Makro feature backtest raporu |
 | `model_performance_report.py` | Model performans özeti |

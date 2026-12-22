@@ -2,6 +2,12 @@
 import unittest
 from unittest.mock import patch
 
+import os as _os
+import sys as _sys
+
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+import testing_db  # noqa: F401  (proje importlarindan once: gercek DB'yi korur, agi kapatir)
+
 from macro_features import get_macro_dashboard, compute_macro_stress_score
 
 
@@ -52,8 +58,7 @@ class TestMacroDashboard(unittest.TestCase):
 class TestMacroDashboardAPI(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        from app import app
-        cls.client = app.test_client()
+        cls.client = testing_db.import_app().test_client()
 
     def test_macro_dashboard_endpoint(self):
         r = self.client.get("/api/macro_dashboard")

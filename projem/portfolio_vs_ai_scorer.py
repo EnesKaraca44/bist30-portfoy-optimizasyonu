@@ -1,6 +1,7 @@
 """Haftalık kullanıcı vs AI liderlik tablosu skorlaması."""
 import json
 import sqlite3
+import time
 import warnings
 from datetime import datetime, timedelta
 
@@ -31,45 +32,130 @@ def compute_weighted_return(weights, actual_returns):
     return float(total)
 
 
+FETCH_RETRIES = 3
+FETCH_RETRY_SLEEP = 2  # saniye (deneme sayisi ile carpilir)
+# Baslangic gunu tatil/hafta sonu ise onceki son kapanisi bulabilmek icin tampon (gun)
+FETCH_BUFFER_DAYS = 10
+
+
+def _extract_close_prices(data, tickers):
+    """yf.download ciktisindan Close fiyat tablosunu (kolon=ticker) cikar."""
+    if data is None or data.empty:
+        return None
+    if isinstance(data.columns, pd.MultiIndex):
+        for level in range(data.columns.nlevels):
+            if "Close" in data.columns.get_level_values(level):
+                prices = data.xs("Close", axis=1, level=level)
+                break
+        else:
+            return None
+    elif "Close" in data.columns:
+        prices = data[["Close"]]
+        if len(tickers) == 1:
+            prices.columns = [tickers[0]]
+    else:
+        return None
+    if isinstance(prices, pd.Series):
+        prices = prices.to_frame()
+    prices = prices.dropna(how="all")
+    if getattr(prices.index, "tz", None) is not None:
+        prices.index = prices.index.tz_localize(None)
+    return prices.sort_index() if not prices.empty else None
+
+
+def _download_close_prices(tickers, start_str, end_str, retries=FETCH_RETRIES):
+    """Close fiyatlarini tekrar denemeli indir. Basarisizsa None."""
+    last_err = "bos veri"
+    for attempt in range(1, retries + 1):
+        try:
+            data = yf.download(tickers, start=start_str, end=end_str, progress=False)
+            prices = _extract_close_prices(data, tickers)
+            if prices is not None:
+                return prices
+            last_err = "bos veri"
+        except Exception as e:
+            last_err = f"{type(e).__name__}: {e}"
+        print(f"[!] Fiyat indirme denemesi {attempt}/{retries} basarisiz ({last_err})")
+        if attempt < retries:
+            time.sleep(FETCH_RETRY_SLEEP * attempt)
+    return None
+
+
 def fetch_weekly_actual_returns(end_date=None, lookback_days=7):
     """
     BIST30 için haftalık gerçekleşen getirileri indirir.
 
+    Getiri = (bitis gunu veya oncesindeki son kapanis) / (baslangic gunu veya
+    oncesindeki son kapanis) - 1. Tatil/hafta sonu ya da henuz olusmamis bar
+    durumunda son mevcut kapanis kullanilir.
+
     Returns:
         pd.Series veya None
     """
-    end_date = end_date or datetime.today()
+    today = pd.Timestamp(datetime.today()).normalize()
+    end_date = pd.Timestamp(end_date or datetime.today()).tz_localize(None).normalize()
+    if end_date > today:
+        print(f"[!] Bitis tarihi ({end_date.date()}) gelecekte; bugun ({today.date()}) kullaniliyor.")
+        end_date = today
     start_date = end_date - timedelta(days=lookback_days)
-    start_str = start_date.strftime("%Y-%m-%d")
-    end_str = end_date.strftime("%Y-%m-%d")
+    # yfinance 'end' parametresini haric tutar: bitis gununu dahil etmek icin +1 gun
+    fetch_start = (start_date - timedelta(days=FETCH_BUFFER_DAYS)).strftime("%Y-%m-%d")
+    fetch_end = (end_date + timedelta(days=1)).strftime("%Y-%m-%d")
 
-    try:
-        data = yf.download(BIST30_TICKERS, start=start_str, end=end_str, progress=False)
-        if data.empty:
-            return None
-        prices = data["Close"] if "Close" in data.columns else data
-        if isinstance(prices, pd.Series):
-            prices = prices.to_frame()
-        prices = prices.ffill().bfill()
-        if prices.empty or len(prices) < 2:
-            return None
-        return (prices.iloc[-1] - prices.iloc[0]) / prices.iloc[0]
-    except Exception:
+    prices = _download_close_prices(BIST30_TICKERS, fetch_start, fetch_end)
+    if prices is None:
+        print(f"[-] Fiyat verisi {FETCH_RETRIES} denemede alinamadi ({fetch_start} - {fetch_end}).")
         return None
+
+    prices = prices.ffill()
+    base_rows = prices[prices.index <= start_date]
+    end_rows = prices[prices.index <= end_date]
+    if end_rows.empty:
+        print("[-] Bitis tarihine kadar kapanis fiyati yok.")
+        return None
+    if base_rows.empty:
+        base_rows = prices.iloc[:1]
+        print(f"[!] {start_date.date()} oncesi kapanis yok; ilk mevcut kapanis "
+              f"({base_rows.index[-1].date()}) baz alindi.")
+
+    base_px = base_rows.iloc[-1]
+    end_px = end_rows.iloc[-1]
+    base_day, end_day = base_rows.index[-1], end_rows.index[-1]
+    if end_day <= base_day:
+        print(f"[-] Donem icinde islem gunu yok ({base_day.date()} - {end_day.date()}).")
+        return None
+    if end_day.date() < end_date.date():
+        print(f"[*] {end_date.date()} icin kapanis yok (tatil/hafta sonu/henuz olusmadi); "
+              f"son mevcut kapanis ({end_day.date()}) kullanildi.")
+
+    returns = ((end_px - base_px) / base_px).replace([float("inf"), float("-inf")], float("nan")).dropna()
+    missing = sorted(set(BIST30_TICKERS) - set(returns.index))
+    if missing:
+        print(f"[!] {len(missing)} hisse icin fiyat yok, skorlamada atlandi: {', '.join(missing)}")
+    if returns.empty:
+        return None
+    intraday_note = " (bugunun fiyati gun ici olabilir)" if end_day.date() == datetime.today().date() else ""
+    print(f"[+] Gerceklesen getiriler: {base_day.date()} -> {end_day.date()} "
+          f"({len(returns)} hisse){intraday_note}")
+    return returns.astype(float)
 
 
 def get_ai_benchmark_return(conn, actual_returns):
     """beklenen_getiriler tablosundan 12 aylik vade top-5 esit agirlikli AI getirisi."""
     c = conn.cursor()
-    c.execute(
-        """
-        SELECT ticker FROM beklenen_getiriler
-        WHERE horizon_ay = 12
-        ORDER BY tahmini_yillik_getiri DESC
-        LIMIT 5
-        """
-    )
-    ai_picks = [row[0] for row in c.fetchall()]
+    try:
+        c.execute(
+            """
+            SELECT ticker FROM beklenen_getiriler
+            WHERE horizon_ay = 12
+            ORDER BY tahmini_yillik_getiri DESC
+            LIMIT 5
+            """
+        )
+        ai_picks = [row[0] for row in c.fetchall()]
+    except sqlite3.OperationalError:
+        # Eski sema: horizon_ay kolonu yok -> asagidaki vade filtresiz sorguya dus
+        ai_picks = []
     if not ai_picks:
         c.execute(
             "SELECT ticker FROM beklenen_getiriler ORDER BY tahmini_yillik_getiri DESC LIMIT 5"
