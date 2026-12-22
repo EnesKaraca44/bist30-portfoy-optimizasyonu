@@ -430,14 +430,15 @@ def run_weekly_forecast_job(use_lstm=False, force_refresh=False):
         print(f"[!] Gecmis tahminleri guncelleme hatasi: {e}")
 
     today = datetime.now()
-    friday = today + timedelta(days=(4 - today.weekday()))
-    
-    print(f"[*] Haftalik Tahmin: {today.strftime('%Y-%m-%d')} -> {friday.strftime('%Y-%m-%d')} ({(4-today.weekday())} gun)")
-    
-    if today.weekday() <= 4:
-        print("[+] Bu hafta: Bugunden Cuma'ya kadar")
+    # Tahmin ufku 5 is gunu: Cuma (veya hafta sonu) calistirildiginda gelecek haftanin
+    # Pazartesi-Cuma donemini kapsar; hedef tarih backfill ile ayni hesaplanir.
+    from utils.dates import add_business_days
+    target = add_business_days(today.date(), 5)
+    print(f"[*] Haftalik Tahmin: {today.strftime('%Y-%m-%d')} -> {target.strftime('%Y-%m-%d')} (5 is gunu)")
+    if today.weekday() >= 4:
+        print("[+] Gelecek hafta: Pazartesi-Cuma (sonuc hedef tarihteki kapanistan sonra karneye yazilir)")
     else:
-        print("[!] Hafta sonu - Tahmin Pazartesi icin gecerli olacak")
+        print("[+] Hafta ici calistirildi: 5 is gunu sonrasina kadar")
     
     forecasts = forecast_weekly_returns(use_lstm=use_lstm, force_refresh=force_refresh)
     

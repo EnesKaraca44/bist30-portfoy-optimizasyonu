@@ -78,7 +78,8 @@ def register_routes(app):
                 # 2. Bu hafta için portföy tahmini var mı?
                 c_pro.execute("SELECT count(*) FROM portfoy_performans WHERE tahmin_tarihi >= ?", (start_of_week,))
                 portfolio_count = c_pro.fetchone()[0]
-                conn_pro.close()
+                # Not: baglanti asagidaki sorgudan SONRA kapatilir (onceden kapatilip
+                # tekrar kullaniliyordu ve bu blok hic calismiyordu).
             
                 if forecast_count >= 5 and portfolio_count == 0:
                     print(f"[Auto-Portfolio] Hisse tahminleri var ({forecast_count}) ama portföy yok. DB'den hesaplanıyor...")
@@ -89,7 +90,6 @@ def register_routes(app):
                         ORDER BY tahmin_tarihi DESC
                     """, (start_of_week,))
                     f_rows = c_pro.fetchall()
-                    conn_pro.close()
 
                     forecasts_dict = {}
                     for r in f_rows:
@@ -118,8 +118,7 @@ def register_routes(app):
                                 probability_up=portfolio_forecast.get('probability_up'),
                             )
                             print(f"[Auto-Portfolio] BAŞARILI: Portföy tahmini karneye eklendi. Getiri: %{portfolio_forecast['predicted_return']*100:.2f}")
-                else:
-                    conn_pro.close()
+                conn_pro.close()
             except Exception as e:
                 print(f"[Auto-Portfolio] HATA: {e}")
                 # Ana akışı bozma
