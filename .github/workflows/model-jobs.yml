@@ -1,0 +1,168 @@
+name: model-jobs
+
+# Haftalik tahmin (her Cuma) ve aylik beklenen getiriler (ayin son Cumasi) GitHub'da calisir.
+# Kullanici verisi GitHub'a CIKMAZ: is yalnizca piyasa tablolarini (tahminler,
+# portfoy_performans, beklenen_getiriler) uretir ve 'tahmin-verisi' dalina yayinlar.
+# Uygulama bu veriyi kendi veritabanina birlestirir. Ayrintilar: projem/GITHUB_ACTIONS.md
+
+on:
+  schedule:
+    # Her Cuma 16:30 UTC = 19:30 Istanbul (Turkiye yil boyu UTC+3). Borsa 18:00'de kapanir.
+    # Aylik is ayrica zamanlanmaz: 'auto' modunda ayin son Cumasi ise haftalikla birlikte calisir.
+    - cron: "30 16 * * 5"
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "Calistirilacak is (auto = haftalik + ayin son Cumasi ise aylik)"
+        type: choice
+        options:
+          - auto
+          - weekly
+          - monthly
+          - both
+        default: auto
+
+concurrency:
+  group: model-jobs
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      TZ: Europe/Istanbul
+      PYTHONIOENCODING: utf-8
+      PYTHONUNBUFFERED: "1"
+      MPLBACKEND: Agg
+      TF_CPP_MIN_LOG_LEVEL: "2"
+      LOG_TO_FILE: "0"
+      # Legacy (projem/mpt_veritabani.db) migrasyonu calismasin
+      MPT_LEGACY_DB_PATH: /nonexistent/legacy.db
+      # Liderlik tablosu kullanici verisi ister: senkronizasyondan sonra uygulamada hesaplanir
+      MPT_SKIP_LEADERBOARD: "1"
+      # Istege bagli (TCMB politika faizi). Yoksa makro ozellikler yfinance ile devam eder.
+      EVDS_API_KEY: ${{ secrets.EVDS_API_KEY }}
+      JOB_INPUT: ${{ inputs.job || 'auto' }}
+    steps:
+      - name: Kodu al (varsayilan dal)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: tahmin-verisi dalini kontrol et
+        run: |
+          if ! git ls-remote --exit-code --heads origin tahmin-verisi > /dev/null; then
+            echo "::error title=tahmin-verisi dali yok::'tahmin-verisi' dali bulunamadi: önce seed verisini yükleyin, bkz. projem/GITHUB_ACTIONS.md"
+            exit 1
+          fi
+
+      - name: Piyasa verisini al (tahmin-verisi)
+        uses: actions/checkout@v4
+        with:
+          ref: tahmin-verisi
+          path: market-data
+          fetch-depth: 0
+
+      - name: Seed dosyasini kontrol et
+        run: |
+          if [ ! -f market-data/tahmin_verisi.db ]; then
+            echo "::error::market-data/tahmin_verisi.db yok: önce seed verisini yükleyin, bkz. projem/GITHUB_ACTIONS.md"
+            exit 1
+          fi
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: projem/requirements.txt
+
+      - name: Bagimliliklari kur (TensorFlow dahil)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r projem/requirements.txt
+
+      - name: LSTM modelleri onbellegi
+        # Repodaki modeller 30 gunden eskiyse is yeniden egitir; yeni modeller burada saklanir
+        # ki her hafta bastan egitilmesin.
+        uses: actions/cache@v4
+        with:
+          path: lstm_models
+          key: lstm-models-${{ github.run_id }}
+          restore-keys: |
+            lstm-models-
+
+      - name: Calisma veritabanini hazirla
+        run: |
+          python projem/market_data.py validate market-data/tahmin_verisi.db
+          cp market-data/tahmin_verisi.db "$RUNNER_TEMP/work.db"
+          echo "MPT_DB_PATH=$RUNNER_TEMP/work.db" >> "$GITHUB_ENV"
+          key=$(python -c "import secrets; print(secrets.token_hex(32))")
+          echo "::add-mask::$key"
+          echo "SECRET_KEY=$key" >> "$GITHUB_ENV"
+
+      - name: Model islerini calistir
+        id: jobs
+        working-directory: projem
+        run: |
+          set +e
+          python scripts/run_market_jobs.py --db "$MPT_DB_PATH" --job "$JOB_INPUT" --out ../market-data 2>&1 | tee "$RUNNER_TEMP/model-jobs.log"
+          code=${PIPESTATUS[0]}
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          echo "Cikis kodu: $code (0=basarili, 3=kismi, 1=basarisiz)"
+          exit 0
+
+      - name: Ciktiyi dogrula
+        if: steps.jobs.outputs.exit_code == '0' || steps.jobs.outputs.exit_code == '3'
+        run: python projem/market_data.py validate market-data/tahmin_verisi.db --status market-data/durum.json
+
+      - name: tahmin-verisi dalina yayinla
+        if: steps.jobs.outputs.exit_code == '0' || steps.jobs.outputs.exit_code == '3'
+        working-directory: market-data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f tahmin_verisi.db durum.json
+          if git diff --cached --quiet; then
+            echo "Degisiklik yok; commit atilmadi."
+            exit 0
+          fi
+          job=$(python -c "import json; print(json.load(open('durum.json', encoding='utf-8'))['last_job'])")
+          git commit -m "tahmin verisi: ${job} $(date +%F) [skip ci]"
+          if git push origin HEAD:tahmin-verisi; then
+            exit 0
+          fi
+          echo "::warning::Push reddedildi (dal bu arada degismis); rebase ile bir kez yeniden deneniyor."
+          # Cakismada bu calismanin dosyalari kazanir (rebase sirasinda 'theirs' = bizim commit)
+          git pull --rebase -X theirs origin tahmin-verisi
+          git push origin HEAD:tahmin-verisi
+
+      - name: Gunlugu yukle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: model-jobs-log-${{ github.run_id }}
+          path: ${{ runner.temp }}/model-jobs.log
+          retention-days: 30
+          if-no-files-found: warn
+
+      - name: Sonuc
+        if: always()
+        run: |
+          code="${{ steps.jobs.outputs.exit_code }}"
+          if [ -z "$code" ]; then
+            echo "Model isleri calismadi (onceki adim basarisiz)." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if [ "$code" = "3" ]; then
+            echo "::error::Kismi basari: bir is basarisiz oldu (basarili islerin verisi yayinlandi). Gunluge bakin."
+            exit 1
+          fi
+          if [ "$code" != "0" ]; then
+            echo "::error::Model isleri basarisiz (cikis kodu $code); veri YAYINLANMADI. Gunluk artifact'ina bakin."
+            exit 1
+          fi
+          echo "Model isleri basarili."

@@ -6,6 +6,7 @@ Yönetici paneli (/admin) + abonelik altyapısının uygulamaya bağlanması.
 - POST /admin/users/<id>/premium/extend     premium süresini uzat
 - POST /admin/users/<id>/premium/revoke     premium'u kaldır
 - POST /admin/users/<id>/admin              admin yetkisi ver/al (kendi yetkini alamazsın)
+- POST /admin/market-sync                   GitHub Actions tahmin verisini şimdi senkronize et
 
 Tüm POST'lar CSRF korumalıdır (security.py). Giriş yapmamış kullanıcı login'e yönlendirilir,
 admin olmayan kullanıcı 403 alır.
@@ -18,6 +19,7 @@ from flask import abort, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 from functools import wraps
 
+import market_sync
 import subscriptions
 from db.schema import get_connection
 
@@ -25,6 +27,8 @@ logger = logging.getLogger(__name__)
 
 PER_PAGE = 25
 GRANT_DAY_CHOICES = (30, 90, 365)
+# Elle senkronizasyonda isteğin beklediği en uzun süre; aşılırsa iş arka planda sürer
+MARKET_SYNC_WAIT_SECONDS = 25
 OPTIONAL_USER_COLUMNS = ("email_verified", "email_verified_at", "last_login_at")
 
 
@@ -134,10 +138,35 @@ def register_routes(app):
             page = 1
         data = _list_users(q, page)
         events = subscriptions.list_events(limit=30)
+        try:
+            market_status = market_sync.get_status()
+        except Exception as exc:  # panel her durumda açılsın
+            logger.warning("Piyasa verisi durumu okunamadi: %s", exc)
+            market_status = None
         return render_template(
             "admin.html", q=q, events=events, grant_days=GRANT_DAY_CHOICES,
-            today=subscriptions.utcnow().strftime("%Y-%m-%d"), **data,
+            today=subscriptions.utcnow().strftime("%Y-%m-%d"),
+            market_status=market_status, market_base_url=market_sync.base_url(), **data,
         )
+
+    @app.route("/admin/market-sync", methods=["POST"])
+    @admin_only
+    def admin_market_sync():
+        """GitHub Actions tahmin verisini zorla (ETag/zaman kontrolü olmadan) çeker."""
+        thread, box = market_sync.run_in_background(force=True)
+        thread.join(MARKET_SYNC_WAIT_SECONDS)
+        result = box.get("result")
+        if result is None:
+            flash("Senkronizasyon arka planda sürüyor; birkaç dakika sonra sayfayı yenileyin.", "info")
+        elif result.get("status") == market_sync.STATUS_BUSY:
+            flash(result.get("message") or "Senkronizasyon zaten çalışıyor.", "info")
+        elif result.get("ok"):
+            flash(result.get("message") or "Senkronizasyon tamamlandı.", "success")
+        else:
+            flash(f"Senkronizasyon başarısız: {result.get('message')}", "error")
+        logger.info("Admin %s piyasa verisi senkronizasyonu tetikledi: %s",
+                    current_user.id, (result or {}).get("status", "arka planda"))
+        return redirect(url_for("admin_panel"))
 
     @app.route("/admin/users/<int:user_id>/premium/grant", methods=["POST"])
     @admin_only

@@ -163,7 +163,23 @@
         <div class="info-box">
             <strong>ℹ️ Otomatik Güncelleme:</strong><br>
             Bu sayfa her açıldığında, horizon dolmuş tahminler için otomatik olarak gerçekleşen değerler hesaplanır ve güncellenir.
-            Yeni tahmin yapmak için: <code>python weekly_forecast.py</code>
+            Yeni haftalık tahminler her Cuma 19:30'da GitHub Actions üzerinde otomatik üretilir ve uygulamaya aktarılır
+            (elle çalıştırmak için: <code>python weekly_forecast.py</code>).
+            {% set _md = market_data_status() if market_data_status is defined else {} %}
+            {% if _md and _md.weekly_forecast_display %}
+            <div id="forecastFreshnessBadge" data-stale="{{ 'true' if _md.stale else 'false' }}"
+                 style="margin-top: 8px; display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 0.9em; font-weight: 600;
+                        {% if _md.stale %}background: #fef3c7; color: #92400e;{% else %}background: #d1fae5; color: #065f46;{% endif %}">
+                {% if _md.stale %}⚠️{% else %}✅{% endif %}
+                Tahminler: {{ _md.weekly_forecast_display }} · {{ 'GitHub Actions' if _md.source == 'github_actions' else 'yerel çalıştırma' }}
+                {% if _md.stale %} — {{ _md.age_days }} gündür yeni tahmin gelmedi{% endif %}
+            </div>
+            {% elif _md %}
+            <div id="forecastFreshnessBadge" data-stale="true"
+                 style="margin-top: 8px; display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 0.9em; font-weight: 600; background: #fef3c7; color: #92400e;">
+                ⚠️ Henüz haftalık tahmin verisi yok
+            </div>
+            {% endif %}
         </div>
         
         <div id="loading" class="loading">⏳ Yükleniyor ve gerçekleşen değerler hesaplanıyor...</div>

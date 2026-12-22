@@ -26,8 +26,24 @@
                         style="background: var(--bg-secondary); border-left: 4px solid var(--accent-primary); padding: 16px; margin-bottom: 16px; border-radius: 8px;">
                         <p style="font-size: 0.9em; color: var(--text-secondary);">
                             <strong>Bilgi:</strong> Bu bölüm, modelimizin BIST30 hisseleri için en son oluşturduğu
-                            haftalık getiri tahminlerini içerir. Veriler her hafta başında (Pazartesi) güncellenir.
+                            haftalık getiri tahminlerini içerir. Tahminler her Cuma akşamı (19:30) GitHub Actions
+                            üzerinde otomatik üretilir ve uygulamaya kendiliğinden aktarılır.
                         </p>
+                        {% set _md = market_data_status() if market_data_status is defined else {} %}
+                        {% if _md and _md.weekly_forecast_display %}
+                        <p id="weeklyFreshnessBadge" data-stale="{{ 'true' if _md.stale else 'false' }}"
+                            style="margin-top: 10px; font-size: 0.85em; display: inline-block; padding: 4px 10px; border-radius: 999px;
+                                   {% if _md.stale %}background: rgba(245,158,11,0.15); color: #f59e0b;{% else %}background: rgba(16,185,129,0.12); color: #10b981;{% endif %}">
+                            {% if _md.stale %}⚠️{% else %}✅{% endif %}
+                            Tahminler: {{ _md.weekly_forecast_display }} · {{ 'GitHub Actions' if _md.source == 'github_actions' else 'yerel çalıştırma' }}
+                            {% if _md.stale %} — {{ _md.age_days }} gündür yeni tahmin gelmedi{% endif %}
+                        </p>
+                        {% elif _md %}
+                        <p id="weeklyFreshnessBadge" data-stale="true"
+                            style="margin-top: 10px; font-size: 0.85em; display: inline-block; padding: 4px 10px; border-radius: 999px; background: rgba(245,158,11,0.15); color: #f59e0b;">
+                            ⚠️ Henüz haftalık tahmin verisi yok
+                        </p>
+                        {% endif %}
                     </div>
                     <div id="weeklyMacroBanner" class="info-box"
                         style="display:none; background: rgba(99,102,241,0.08); border-left: 4px solid #6366f1; padding: 14px 16px; margin-bottom: 24px; border-radius: 8px;">

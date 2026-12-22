@@ -2,6 +2,9 @@ name: tests
 
 on:
   push:
+    # tahmin-verisi: model-jobs is akisinin yayinladigi veri dali (kod yok, test gerekmez)
+    branches-ignore:
+      - tahmin-verisi
   pull_request:
 
 permissions:

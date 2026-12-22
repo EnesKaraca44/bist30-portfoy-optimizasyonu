@@ -7,6 +7,7 @@ import numpy as np
 import pmdarima as pm
 from arch import arch_model
 from datetime import datetime, timedelta
+import os
 import sqlite3
 import time
 import warnings
@@ -390,6 +391,11 @@ def save_weekly_forecasts(forecasts):
     
     print("[-] Veritabani kaydedilemedi (cok fazla deneme)")
 
+def _skip_leaderboard():
+    """MPT_SKIP_LEADERBOARD=1 ise haftalik is liderlik tablosunu hesaplamaz."""
+    return os.environ.get("MPT_SKIP_LEADERBOARD", "").strip().lower() in ("1", "true", "yes", "on")
+
+
 def run_weekly_forecast_job(use_lstm=False, force_refresh=False):
     """
     Haftalık tahmin işini başlat ve kaydet
@@ -503,15 +509,20 @@ def run_weekly_forecast_job(use_lstm=False, force_refresh=False):
         except Exception as e:
             print(f"[!] Model performans raporu olusturulamadi: {e}")
 
-        try:
-            from portfolio_vs_ai_scorer import run_leaderboard_scoring
-            lb_result = run_leaderboard_scoring()
-            if lb_result.get("success") and lb_result.get("users_scored", 0) > 0:
-                print(f"[+] Liderlik tablosu otomatik guncellendi ({lb_result['users_scored']} kullanici)")
-            elif not lb_result.get("success"):
-                print(f"[!] Liderlik tablosu: {lb_result.get('message', 'atlandi')}")
-        except Exception as e:
-            print(f"[!] Liderlik tablosu guncellenemedi: {e}")
+        if _skip_leaderboard():
+            # GitHub Actions: DB'de kullanici verisi yok; liderlik tablosu senkronizasyondan
+            # sonra uygulama tarafinda hesaplanir.
+            print("[*] Liderlik tablosu atlandi (MPT_SKIP_LEADERBOARD=1).")
+        else:
+            try:
+                from portfolio_vs_ai_scorer import run_leaderboard_scoring
+                lb_result = run_leaderboard_scoring()
+                if lb_result.get("success") and lb_result.get("users_scored", 0) > 0:
+                    print(f"[+] Liderlik tablosu otomatik guncellendi ({lb_result['users_scored']} kullanici)")
+                elif not lb_result.get("success"):
+                    print(f"[!] Liderlik tablosu: {lb_result.get('message', 'atlandi')}")
+            except Exception as e:
+                print(f"[!] Liderlik tablosu guncellenemedi: {e}")
     else:
         print("[-] Hicbir tahmin olusturulamadi.")
     

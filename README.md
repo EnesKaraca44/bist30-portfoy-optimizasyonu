@@ -11,6 +11,7 @@ Modern Portföy Teorisi (MPT), Black-Litterman dengeleme, ARIMA zaman serisi mod
 - [Ne Yapar?](#ne-yapar)
 - [Mimari](#mimari)
 - [ML Pipeline](#ml-pipeline)
+- [Otomatik Tahminler (GitHub Actions)](#otomatik-tahminler-github-actions)
 - [Web Arayüzü ve API](#web-arayüzü-ve-api)
 - [Güvenlik ve Hesap Yönetimi](#güvenlik-ve-hesap-yönetimi)
 - [Abonelik ve Yönetici Paneli](#abonelik-ve-yönetici-paneli)
@@ -146,7 +147,28 @@ Model etiketi: `ARIMA+BL` veya `ARIMA+BL+LSTM`.
 - **Ufuk:** 5 iş günü (Pazartesi–Cuma)
 - **Ek çıktılar:** `prob_up` (yükseliş olasılığı), `stop_loss`, `bias_correction`, portföy VaR95
 - **Kayıt:** `tahminler` tablosu; duplicate gün kontrolü yapılır. Yayınlanan ensemble tahminin yanında bileşen tahminleri de saklanır (`arima_tahmini_getiri`, `bl_tahmini_getiri`, `lstm_tahmini_getiri`).
-- **Otomasyon:** `projem/run_weekly_forecast.bat` (Windows Görev Zamanlayıcı — Cuma 19:30) veya `projem/run_weekly_forecast.sh` (Linux cron / Docker). İkisi de önce veritabanı yedeği alır, sonra tahminleri çalıştırır.
+- **Otomasyon:** GitHub Actions (her Cuma 19:30 TR; bkz. [Otomatik Tahminler](#otomatik-tahminler-github-actions)). Yerel alternatif (isteğe bağlı): `projem/run_weekly_forecast.bat` (Windows Görev Zamanlayıcı) veya `projem/run_weekly_forecast.sh` (Linux cron / Docker); ikisi de önce veritabanı yedeği alır. Actions kullanılıyorsa yerel görevi kapatın (çift çalışmayı önlemek için).
+
+## Otomatik Tahminler (GitHub Actions)
+
+Haftalık ve aylık model işleri artık elle çalıştırılmaz; **GitHub Actions** üzerinde zamanlanmıştır:
+
+| İş | Zaman | Ne üretir |
+|----|-------|-----------|
+| Haftalık tahmin (`weekly_forecast.py`) | Her Cuma 19:30 (TR) | `tahminler`, `portfoy_performans` |
+| Aylık beklenen getiriler (`batch_job.py`, 1/3/6/12 ay) | Ayın son Cuması | `beklenen_getiriler` |
+
+Actions yalnızca **piyasa verisini** (kişisel veri yok) depodaki `tahmin-verisi` dalına `tahmin_verisi.db` + `durum.json` olarak yayınlar. Kurulum, elle tetikleme ve sorun giderme: [`projem/GITHUB_ACTIONS.md`](projem/GITHUB_ACTIONS.md).
+
+Uygulama (kullanıcıların bulunduğu gerçek DB ile kendi bilgisayarınızda/sunucunuzda çalışan) bu veriyi **kendiliğinden çeker** (`projem/market_sync.py`):
+
+1. Açılıştan ~20 sn sonra ve sonra saatte bir `durum.json` kontrol edilir (ETag; değişiklik yoksa indirme yok).
+2. Yeni veri varsa DB indirilir, SHA-256 ve tablo listesi doğrulanır (kullanıcı tablosu içeren dosya reddedilir), yerel DB yedeklenir, yalnızca piyasa tabloları birleştirilir.
+3. Yeni bir haftalık tahmin geldiyse **liderlik tablosu yerelde hesaplanır** (kullanıcı portföyleri GitHub'a hiç gitmez).
+4. Arayüz: haftalık sekmede ve `/forecast_summary`'de **"Tahminler: <tarih> · GitHub Actions"** rozeti (8 günden eskiyse uyarı); admin panelinde durum kartı ve **Şimdi senkronize et** düğmesi; `GET /api/market_data_status` (JSON).
+5. Elle: `cd projem && python scripts/sync_market_data.py [--force] [--dry-run] [--status]`.
+
+Ayarlar: `MARKET_SYNC_ENABLED`, `MARKET_DATA_BASE_URL`, `MARKET_SYNC_INTERVAL_MINUTES`, `MARKET_SYNC_TIMEOUT` … (bkz. `projem/.env.example`). **Yerel Windows Görev Zamanlayıcı / cron haftalık görevi artık isteğe bağlıdır ve Actions kullanılıyorsa devre dışı bırakılmalıdır** (`schtasks /Change /TN "BIST30 Haftalik Tahmin" /DISABLE`); aksi halde tahmin iki kez üretilir.
 
 ### Bileşen model takibi ve ağırlıklar — `model_selector.py`
 
@@ -220,6 +242,8 @@ Makro stres skoru (0–1) rejim tespitini güçlendirir. Veri indirilemezse pipe
 | `/api/predict_ipo` | POST | Halka arz tavan süresi tahmini |
 | `/api/ipo_backtest`, `/api/ipo_user_tasks` | GET | IPO modeli leave-one-out backtest, manuel görevler |
 | `/api/portfolios`, `/api/portfolios/<id>` | GET/POST/DELETE | Kayıtlı portföyler |
+| `/api/market_data_status` | GET | GitHub Actions tahmin verisinin tazeliği (son senkronizasyon, haftalık tarih, `stale`) |
+| `/admin/market-sync` | POST | Tahmin verisini şimdi senkronize et (yalnızca admin) |
 
 Durum değiştiren tüm istekler (POST/DELETE) CSRF token'ı gerektirir (`csrf_token` form alanı veya `X-CSRFToken` başlığı; ana sayfadaki `fetch` çağrıları bunu otomatik ekler).
 
@@ -312,9 +336,11 @@ Uygulama: **http://127.0.0.1:5000**
 
 | İş | Komut | Önerilen sıklık |
 |----|-------|-----------------|
-| Uzun vade ML batch | `cd projem && python batch_job.py` | Haftalık veya aylık |
-| Haftalık tahmin (yedek + tahmin) | `projem/run_weekly_forecast.bat` / `projem/run_weekly_forecast.sh` | Her Cuma 19:30 |
-| Haftalık tahmin (Docker) | `docker compose run --rm weekly-forecast` | Her Cuma (cron) |
+| Haftalık tahmin + aylık batch | **GitHub Actions** (otomatik; uygulama sonucu kendisi çeker) | Her Cuma 19:30 / ayın son Cuması |
+| Tahmin verisini elle çekme | `cd projem && python scripts/sync_market_data.py` (`--force`, `--dry-run`) | Gerektiğinde (uygulama saatte bir zaten kontrol eder) |
+| Uzun vade ML batch (yerel, isteğe bağlı) | `cd projem && python batch_job.py` | Actions kullanılmıyorsa aylık |
+| Haftalık tahmin (yerel, isteğe bağlı) | `projem/run_weekly_forecast.bat` / `projem/run_weekly_forecast.sh` | Actions kullanılmıyorsa her Cuma 19:30 — Actions ile birlikte çalıştırmayın |
+| Haftalık tahmin (Docker, isteğe bağlı) | `docker compose run --rm weekly-forecast` | Actions kullanılmıyorsa her Cuma (cron) |
 | Veritabanı yedeği | `cd projem && python scripts/backup_db.py` | Günlük / tahmin öncesi |
 
 ### Yardımcı scriptler (`projem/scripts/`)
@@ -323,6 +349,7 @@ Uygulama: **http://127.0.0.1:5000**
 
 | Script | Amaç |
 |--------|------|
+| `sync_market_data.py` | GitHub Actions tahmin verisini yerel DB'ye çek (`--force`, `--dry-run`, `--status`, `--json`) |
 | `backup_db.py` | Çevrimiçi SQLite yedeği + bütünlük kontrolü + saklama (`--keep`, `--dest`, `--db`) |
 | `promote_premium.py` | Premium ver/uzat/kaldır (`--days`, `--until`, `--extend`, `--revoke`) |
 | `promote_admin.py` | Admin yetkisi ver/al (`--premium-days`, `--revoke`) |
@@ -513,6 +540,7 @@ Bu proje bir **bitirme tezi** çalışmasıdır. Sunulan tahminler, portföy ön
 
 - [`projem/README.md`](projem/README.md) — Modül bazlı açıklamalar ve geliştirici notları
 - [`projem/DEPLOY.md`](projem/DEPLOY.md) — Dağıtım, ortam değişkenleri, yedek/geri yükleme
+- [`projem/GITHUB_ACTIONS.md`](projem/GITHUB_ACTIONS.md) — Model işlerinin GitHub Actions'ta zamanlanması ve `tahmin-verisi` dalı
 - [`projem/haftalik_tahmin_rehberi.md`](projem/haftalik_tahmin_rehberi.md) — Haftalık tahmin operasyon rehberi
 
 ## Lisans

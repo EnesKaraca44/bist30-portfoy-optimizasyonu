@@ -116,6 +116,12 @@ from routes import register_all
 
 register_all(app)
 
+# GitHub Actions'ın yayınladığı tahmin verisini (tahmin-verisi dalı) periyodik olarak çek.
+# MARKET_SYNC_ENABLED=0 ile kapatılır (testlerde varsayılan kapalı). Bkz. market_sync.py
+import market_sync
+
+market_sync.start_scheduler(app)
+
 # --- 6. Sunucuyu Çalıştırma ---
 # Geliştirme: `python app.py` (Flask geliştirme sunucusu).
 # Üretim: `python wsgi.py` (waitress) — bkz. DEPLOY.md

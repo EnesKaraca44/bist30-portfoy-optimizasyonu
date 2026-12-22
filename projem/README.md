@@ -78,6 +78,21 @@ Ayrıntılar (Windows hizmeti, systemd, reverse proxy, HTTPS, yedek/geri yüklem
 
 Ortam değişkenlerinin tamamı açıklamalarıyla [`.env.example`](.env.example) dosyasındadır.
 
+### 🤖 Otomatik tahminler (GitHub Actions)
+
+Haftalık tahmin (her Cuma 19:30 TR) ve aylık beklenen getiriler (ayın son Cuması) **GitHub Actions**'ta
+çalışır ve yalnızca piyasa verisini `tahmin-verisi` dalına yayınlar (kurulum: [`GITHUB_ACTIONS.md`](GITHUB_ACTIONS.md)).
+Uygulama bu veriyi `market_sync.py` ile **kendiliğinden** çeker: açılıştan ~20 sn sonra ve sonra saatte bir
+`durum.json` kontrol edilir; yeni veri varsa indirilir, SHA-256 / tablo listesi doğrulanır, yerel DB yedeklenir,
+yalnızca piyasa tabloları birleştirilir ve yeni haftalık tahmin geldiyse **liderlik tablosu yerelde** hesaplanır.
+
+- Tazelik: haftalık sekmede ve `/forecast_summary`'de "Tahminler: <tarih> · GitHub Actions" rozeti (8 günden eskiyse ⚠️),
+  admin panelinde durum kartı + **Şimdi senkronize et**, `GET /api/market_data_status`.
+- Elle: `python scripts/sync_market_data.py` (`--force`, `--dry-run`, `--status`, `--json`).
+- Ayarlar: `MARKET_SYNC_ENABLED`, `MARKET_DATA_BASE_URL`, `MARKET_SYNC_INTERVAL_MINUTES`, `MARKET_SYNC_TIMEOUT` (bkz. `.env.example`).
+- Yerel Görev Zamanlayıcı / cron işi (`run_weekly_forecast.bat` / `.sh`) artık **isteğe bağlıdır**; Actions kullanılıyorsa
+  çift çalışmayı önlemek için devre dışı bırakın: `schtasks /Change /TN "BIST30 Haftalik Tahmin" /DISABLE`.
+
 ---
 
 ## 📂 Proje Yapısı
@@ -105,7 +120,8 @@ projem/
 ├── portfolio_vs_ai_scorer.py       # Liderlik tablosu puanlaması
 ├── forecast_bias_correction.py     # Tahmin bias düzeltmesi
 ├── backtest.py                     # Backtest ve performans analizi
-├── run_weekly_forecast.bat / .sh   # Yedek + haftalık tahmin otomasyonu
+├── run_weekly_forecast.bat / .sh   # Yedek + haftalık tahmin (yerel, isteğe bağlı; asıl iş GitHub Actions'ta)
+├── market_sync.py                  # GitHub Actions tahmin verisini (tahmin-verisi dalı) DB'ye çeker
 │
 ├── routes/                         # HTTP route'ları — her modülde register_routes(app)
 │   ├── __init__.py                 # register_all(app): kayıt sırası burada
@@ -123,6 +139,7 @@ projem/
 │   ├── account.py                  # şifre sıfırlama, e-posta doğrulama, /hesap
 │   ├── admin.py                    # /admin paneli
 │   ├── legal.py                    # /kvkk, /kullanim-kosullari, /risk-bildirimi
+│   ├── market.py                   # /api/market_data_status + şablon tazelik yardımcısı
 │   └── views.py                    # geriye uyumluluk (route kaydetmez)
 ├── portfolio/optimizer.py          # Monte Carlo optimizasyon
 ├── forecasting/                    # arima, black_litterman, garch, batch/weekly pipeline, risk_metrics, prices
@@ -237,8 +254,10 @@ python app.py         # web'i başlat, Portföy Robotu sekmesini kullan
 
 ### Senaryo 2: Haftalık Performans Takibi
 ```bash
-# Her Cuma (otomatik: run_weekly_forecast.bat / run_weekly_forecast.sh — önce yedek alır)
-python weekly_forecast.py
+# Her Cuma 19:30 GitHub Actions'ta otomatik çalışır; uygulama sonucu kendisi çeker.
+# Hemen çekmek için (veya admin paneli -> "Şimdi senkronize et"):
+python scripts/sync_market_data.py
+# Yerel alternatif (Actions kullanılmıyorsa): python weekly_forecast.py / run_weekly_forecast.bat
 # Ertesi hafta /portfolio_performance sayfası gerçekleşen getirileri otomatik doldurur
 ```
 

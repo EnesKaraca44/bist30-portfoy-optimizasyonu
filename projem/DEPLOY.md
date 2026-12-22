@@ -73,6 +73,37 @@ DATA_CONTROLLER_NAME=Örnek Teknoloji A.Ş.
 
 ---
 
+## 1.1 Otomatik tahminler (GitHub Actions)
+
+Model işleri artık **GitHub Actions**'ta çalışır: haftalık tahmin her Cuma 19:30 (TR),
+aylık beklenen getiriler ayın son Cuması. İşler yalnızca piyasa verisini (kişisel veri
+yok) depodaki `tahmin-verisi` dalına `tahmin_verisi.db` + `durum.json` olarak yayınlar.
+Kurulum ve iş akışı ayrıntıları: [GITHUB_ACTIONS.md](GITHUB_ACTIONS.md).
+
+Çalışan uygulama bu veriyi **kendiliğinden** çeker (`market_sync.py`):
+
+- Açılıştan ~20 sn sonra ve ardından her `MARKET_SYNC_INTERVAL_MINUTES` (varsayılan 60)
+  dakikada bir `durum.json` kontrol edilir (ETag ile; değişmediyse indirme yapılmaz).
+- Yeni veri varsa DB indirilir, SHA-256 ve tablo içeriği doğrulanır, yerel DB'nin hızlı
+  bir yedeği alınır (`backups/market_sync`, son 3), yalnızca piyasa tabloları birleştirilir.
+- Yeni bir haftalık tahmin geldiyse **liderlik tablosu yerelde** hesaplanır (kullanıcı
+  portföyleri yalnızca sizin DB'nizde bulunur).
+- Durum: admin paneli → "Otomatik tahminler" kartı (ve **Şimdi senkronize et** düğmesi),
+  `GET /api/market_data_status`, ana sayfadaki "Tahminler: <tarih> · GitHub Actions" rozeti
+  (8 günden eski ise uyarı).
+- Elle: `python scripts/sync_market_data.py` (`--force`, `--dry-run`, `--status`).
+
+Ayarlar `.env` içinde `MARKET_SYNC_*` / `MARKET_DATA_BASE_URL` (bkz. `.env.example`).
+Sunucunun `raw.githubusercontent.com` adresine HTTPS ile çıkabilmesi gerekir. Birden fazla
+süreç çalışıyorsa senkronizasyon DB üzerindeki kilit sayesinde tek seferde yapılır.
+
+> **Yerel zamanlanmış görev artık isteğe bağlıdır.** Actions kullanılıyorsa aşağıdaki
+> `run_weekly_forecast.bat` / cron işini **devre dışı bırakın**; aksi halde tahmin iki kez
+> üretilir (yerelde ve Actions'ta) ve liderlik tablosu iki kez hesaplanır.
+> Windows: `schtasks /Change /TN "BIST30 Haftalik Tahmin" /DISABLE`
+
+---
+
 ## 2. Sağlık kontrolü
 
 `GET /healthz` giriş gerektirmez; veritabanını salt-okunur açıp şemayı okur.
@@ -122,7 +153,10 @@ Alternatif olarak [NSSM](https://nssm.cc/) ile Windows hizmeti olarak kurulabili
 İnternete açılacaksa önüne HTTPS sonlandıran bir reverse proxy (IIS + ARR, Caddy, nginx)
 koyun ve `TRUST_PROXY=1`, `SESSION_COOKIE_SECURE=1`, `APP_BASE_URL=https://...` ayarlayın.
 
-### 3.4 Haftalık tahmin işi
+### 3.4 Haftalık tahmin işi (isteğe bağlı — GitHub Actions kullanılmıyorsa)
+
+> Tahminler GitHub Actions'ta üretiliyorsa (bkz. 1.1) bu görevi oluşturmayın / devre dışı
+> bırakın; uygulama veriyi kendisi çeker.
 
 `run_weekly_forecast.bat` önce veritabanı yedeği alır (`scripts\backup_db.py`), sonra
 `weekly_forecast.py`'yi çalıştırır ve sonucu `weekly_forecast_log.txt` dosyasına yazar.
@@ -171,7 +205,8 @@ sudo systemctl daemon-reload && sudo systemctl enable --now bist30
 curl http://127.0.0.1:8000/healthz
 ```
 
-Haftalık iş için `run_weekly_forecast.sh` (bat dosyasının eşdeğeri). Kullanıcının
+Haftalık iş için `run_weekly_forecast.sh` (bat dosyasının eşdeğeri) — yalnızca tahminleri
+GitHub Actions yerine bu sunucuda üretmek istiyorsanız (bkz. 1.1; ikisini birden çalıştırmayın). Kullanıcının
 crontab'ına (`crontab -e`, sunucu saat dilimi Europe/Istanbul):
 
 ```cron
@@ -224,7 +259,8 @@ docker compose run --rm weekly-forecast   # yedek + haftalık tahmin
 docker compose run --rm backup            # yalnızca yedek (/data/backups)
 ```
 
-Ana makinenin crontab'ı ile zamanlama (her Cuma 19:30):
+Ana makinenin crontab'ı ile zamanlama (her Cuma 19:30; GitHub Actions kullanılıyorsa gerekmez,
+uygulama konteyneri veriyi kendisi çeker):
 
 ```cron
 30 19 * * 5 cd /opt/bist30 && docker compose run --rm weekly-forecast >> /var/log/bist30-weekly.log 2>&1
@@ -281,6 +317,8 @@ docker compose start app
 - [ ] HTTPS arkasında: `TRUST_PROXY=1`, `SESSION_COOKIE_SECURE=1`, `APP_BASE_URL=https://...`
 - [ ] SMTP ayarlı (şifre sıfırlama / doğrulama e-postaları), gerekiyorsa `REQUIRE_EMAIL_VERIFICATION=1`
 - [ ] `CONTACT_EMAIL`, `DATA_CONTROLLER_NAME` (KVKK sayfaları)
-- [ ] Haftalık iş zamanlandı; `weekly_forecast_log.txt` ve yedek klasörü kontrol ediliyor
+- [ ] Tahminler GitHub Actions'ta üretiliyor (GITHUB_ACTIONS.md); admin panelindeki "Otomatik tahminler"
+      kartında son senkronizasyon ve haftalık tarih güncel, yerel haftalık görev **kapalı**
+      (ya da Actions yerine yerel iş zamanlandı ve `weekly_forecast_log.txt` kontrol ediliyor)
 - [ ] Yedekler başka bir konuma da kopyalanıyor
 - [ ] `GET /healthz` izleniyor

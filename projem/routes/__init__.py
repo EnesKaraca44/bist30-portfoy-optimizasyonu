@@ -18,7 +18,7 @@ from routes import (
     macro,
     ipo,
 )
-from routes import account, admin, legal
+from routes import account, admin, legal, market
 
 
 def register_all(app):
@@ -35,3 +35,4 @@ def register_all(app):
     account.register_routes(app)   # hesap: sifre sifirlama, dogrulama, ayarlar
     admin.register_routes(app)     # admin paneli + abonelik altyapisi
     legal.register_routes(app)     # KVKK, kullanim kosullari, risk bildirimi
+    market.register_routes(app)    # GitHub Actions tahmin verisi durumu (API + sablon yardimcisi)

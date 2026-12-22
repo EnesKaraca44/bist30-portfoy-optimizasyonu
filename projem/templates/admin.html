@@ -81,6 +81,61 @@
         {% endfor %}
     {% endwith %}
 
+    <div class="card" id="market-sync-card">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap;">
+            <div>
+                <h2>Otomatik tahminler (GitHub Actions)</h2>
+                <div class="muted" style="margin-bottom:6px">Saatler Türkiye saatidir.</div>
+                <div class="muted">Haftalık tahmin her Cuma 19:30, aylık beklenen getiriler ayın son Cuması GitHub Actions'ta üretilir;
+                    uygulama <code>tahmin-verisi</code> dalından periyodik olarak çeker ve liderlik tablosunu burada hesaplar.</div>
+            </div>
+            <form method="post" action="{{ url_for('admin_market_sync') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="primary">Şimdi senkronize et</button>
+            </form>
+        </div>
+        {% if market_status %}
+        {% set ms = market_status %}
+        <div class="table-wrap" style="margin-top:14px;">
+        <table>
+            <tbody>
+            <tr>
+                <th style="width:240px">Haftalık tahmin tarihi</th>
+                <td>
+                    {% if ms.weekly_forecast_display %}{{ ms.weekly_forecast_display }}
+                        <span class="muted">({{ 'GitHub Actions' if ms.source == 'github_actions' else 'yerel çalıştırma' }}{% if ms.age_days is not none %}, {{ ms.age_days }} gün önce{% endif %})</span>
+                    {% else %}<span class="muted">Henüz yok</span>{% endif %}
+                    {% if ms.stale %} <span class="badge b-expired">Eski (&gt; {{ ms.stale_after_days }} gün)</span>
+                    {% else %} <span class="badge b-premium">Güncel</span>{% endif %}
+                </td>
+            </tr>
+            <tr><th>Aylık güncelleme</th><td>{{ ms.monthly_updated_display or '—' }}</td></tr>
+            <tr><th>Yayın zamanı (updated_at)</th><td>{{ ms.updated_at_display or '—' }}{% if ms.last_job %} <span class="muted">· iş: {{ ms.last_job }}</span>{% endif %}
+                {% if ms.run_url %} · <a href="{{ ms.run_url }}" target="_blank" rel="noopener noreferrer">Actions çalıştırması</a>{% endif %}</td></tr>
+            <tr><th>Son başarılı senkronizasyon</th><td>{{ ms.last_sync_display or '—' }}</td></tr>
+            <tr><th>Son kontrol</th><td>{{ ms.last_check_display or '—' }}
+                {% if ms.last_result %} <span class="muted">· {{ ms.last_result.message }}</span>{% endif %}</td></tr>
+            <tr><th>Otomatik kontrol</th><td>
+                {% if ms.enabled %}<span class="badge b-premium">Açık</span> <span class="muted">her {{ ms.interval_minutes|round(0)|int }} dakikada bir</span>
+                {% else %}<span class="badge b-free">Kapalı</span> <span class="muted">(MARKET_SYNC_ENABLED=0)</span>{% endif %}
+                <span class="muted">· kaynak: {{ market_base_url }}</span></td></tr>
+            {% if ms.last_result and ms.last_result.merged %}
+            <tr><th>Son birleştirme</th><td class="muted">
+                {% for table, st in ms.last_result.merged.items() %}{{ table }}: +{{ st.inserted }} / ~{{ st.updated }}{% if not loop.last %} · {% endif %}{% endfor %}
+                {% if ms.last_result.leaderboard %} · liderlik: {{ ms.last_result.leaderboard.message }}{% endif %}
+            </td></tr>
+            {% endif %}
+            {% if ms.last_error %}
+            <tr><th>Son hata</th><td><span class="badge b-expired">Hata</span> {{ ms.last_error }}</td></tr>
+            {% endif %}
+            </tbody>
+        </table>
+        </div>
+        {% else %}
+        <div class="empty">Senkronizasyon durumu okunamadı.</div>
+        {% endif %}
+    </div>
+
     <div class="card">
         <h2>Kullanıcılar <span class="muted">({{ total }})</span></h2>
         <form class="search" method="get" action="{{ url_for('admin_panel') }}">
