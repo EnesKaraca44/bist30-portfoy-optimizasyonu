@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "updated_at": "2026-12-25T21:35:09+00:00",
-  "last_job": "weekly",
-  "weekly_forecast_date": "2026-12-26",
-  "monthly_updated_at": "2026-09-06T23:50:19+03:00",
+  "updated_at": "2027-01-01T23:27:57+00:00",
+  "last_job": "weekly+monthly",
+  "weekly_forecast_date": "2027-01-02",
+  "monthly_updated_at": "2027-01-02T01:29:16+03:00",
   "counts": {
-    "tahminler": 994,
-    "portfoy_performans": 25,
+    "tahminler": 1024,
+    "portfoy_performans": 26,
     "beklenen_getiriler": 120
   },
-  "db_sha256": "f79d039210badea374cf2435502b77544a7f903c33584a927cdf0775c5aff0dd",
-  "run_url": "https://github.com/EnesKaraca44/bist30-portfoy-optimizasyonu/actions/runs/51850435862"
+  "db_sha256": "1b5f56197d419efd6d462a1e56b1d9b14b05c1518e686d44baf87a1209887708",
+  "run_url": "https://github.com/EnesKaraca44/bist30-portfoy-optimizasyonu/actions/runs/53208897215"
 }
